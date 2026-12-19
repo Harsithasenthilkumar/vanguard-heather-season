@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Heather Season
+.aws-sam/
+node_modules/
+dist/
+.env
+
