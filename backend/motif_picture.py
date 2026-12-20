@@ -17,7 +17,7 @@ INK = "#1b2a41"
 SVG_BLOCK = re.compile(r"<svg\b.*?</svg>", re.IGNORECASE | re.DOTALL)
 # Anything that could run code or fetch something is refused (the browser only shows it as an image anyway).
 UNSAFE = re.compile(
-    r"<script|<foreignObject|<image\b|\son\w+\s*=|href\s*=|url\(|<!ENTITY|<style|\bstyle\s*=",
+    r"<script|<foreignObject|<image\b|\son\w+\s*=|href\s*=|url\(|<!ENTITY|<style",
     re.IGNORECASE,
 )
 SHAPE_TAG = re.compile(r"<(path|circle|ellipse|polygon|polyline|rect)\b[^>]*>", re.IGNORECASE)

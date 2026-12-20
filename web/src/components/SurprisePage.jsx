@@ -104,12 +104,25 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
       if (out.picture_subject && !picture) {
         setWorking(`The AI is drawing ${out.picture_subject}…`)
         try {
-          const { svg } = await motifPicture(out.picture_subject)
-          const image = svgDataUrl(svg)
+          // One object draws better than "headphones or music notes", and a second drawing gets another chance.
+          const subject = out.picture_subject.split(/ or |, /)[0]
           const size = pictureSize(request)
           const base = request
-          const rows = await pictureToMotif(image, size.cols, size.rows, (r) => makeDesign({ ...base, motif: { picture: r } }))
-          request = { ...request, motif: { picture: rows }, motif_label: out.picture_subject }
+          let rows = null
+          let image = null
+          let lastError = null
+          for (let attempt = 0; attempt < 2 && !rows; attempt++) {
+            try {
+              const { svg } = await motifPicture(subject)
+              image = svgDataUrl(svg)
+              rows = await pictureToMotif(image, size.cols, size.rows, (r) => makeDesign({ ...base, motif: { picture: r } }))
+            } catch (attemptError) {
+              lastError = attemptError
+              console.warn(`AI drawing try ${attempt + 1} could not be used:`, attemptError?.message)
+            }
+          }
+          if (!rows) throw lastError ?? new Error('The AI drawing could not be used.')
+          request = { ...request, motif: { picture: rows }, motif_label: subject }
           picture = image
         } catch (pictureError) {
           console.warn('AI drawing could not be used:', pictureError?.message)

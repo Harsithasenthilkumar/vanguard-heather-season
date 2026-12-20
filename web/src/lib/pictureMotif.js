@@ -2,7 +2,7 @@
 // stitch by how much of its little square is dark. The engine then checks the grid like any motif.
 
 const SAMPLE = 256 // the picture is shrunk to this many pixels across before tracing
-export const INK_SHARES = [0.45, 0.3, 0.6] // tried in turn: normal, bolder (thin drawings), lighter (heavy ones)
+export const INK_SHARES = [0.45, 0.3, 0.6, 0.2, 0.75] // tried in turn: normal, bolder (thin drawings), lighter (heavy ones)
 
 // The brightness that best splits dark shape from light background (Otsu's method).
 export function otsuThreshold(lum) {
