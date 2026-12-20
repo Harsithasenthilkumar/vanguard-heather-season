@@ -26,8 +26,8 @@ def model_env(monkeypatch):
 
 def test_request_follows_the_preview_and_names_the_style():
     body = photo.photo_request({**GOOD, "image": "data:image/png;base64," + PNG})
-    assert body["image"] == PNG and body["control_strength"] == 0.8
-    assert "ruffle trim" in body["prompt"] and "#B03A6B" in body["prompt"]
+    assert body["image"] == PNG and body["control_strength"] == photo.CONTROL_STRENGTH
+    assert "ruffle trim" in body["prompt"] and "raspberry" in body["prompt"] and "#" not in body["prompt"]
 
 
 @pytest.mark.parametrize("bad", [{"style": "cardigan"}, {"colours": ["#000000"]}, {"image": ""}, {"image": "%%%"}])
@@ -51,3 +51,16 @@ def test_filtered_photo_explains_itself():
 def test_the_flat_sweater_gets_its_own_photo_prompt():
     body = json.loads(json.dumps(photo.photo_request({**GOOD, "style": "drop-kids"})))
     assert "drop-shoulder" in body["prompt"] and "children's" in body["prompt"]
+
+
+def test_prompt_names_colours_motif_and_placement():
+    body = photo.photo_request({**GOOD, "style": "drop-women", "colours": ["#222c48", "#f0dcc3"],
+                                "motif": "snowflake", "placement": "back"})
+    assert "navy blue" in body["prompt"] and "cream" in body["prompt"] and "#" not in body["prompt"]
+    assert "snowflake motifs" in body["prompt"] and "on the back" in body["prompt"]
+
+
+@pytest.mark.parametrize("bad", [{"motif": "x" * 80}, {"motif": "<script>"}, {"placement": "pocket"}])
+def test_bad_photo_details_are_refused(bad):
+    with pytest.raises(ValueError):
+        photo.photo_request({**GOOD, **bad})

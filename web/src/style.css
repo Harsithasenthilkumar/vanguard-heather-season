@@ -98,3 +98,7 @@ blockquote{font:italic 22px Georgia;color:#2c4a73;margin:18px auto}
 .measure-card small{font:12px Arial;letter-spacing:0;text-transform:none}
 .gallery [aria-pressed=true] img{outline:3px solid #3f6e9e;outline-offset:3px}
 .gallery [aria-pressed=true]{color:#2c4a73}
+.ai-drawn{display:flex;gap:12px;align-items:center}.ai-drawn img{width:72px;height:72px;border-radius:12px;border:1px solid #d5e1ec;background:#fff}
+.ai-to-chart{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid #d5e1ec;border-radius:18px;padding:14px;margin:14px 0}
+.ai-to-chart figure{margin:0;text-align:center}.ai-to-chart img{width:130px;height:130px;border-radius:12px}
+.ai-to-chart figcaption{font-size:12px;color:#5a6b80;margin-top:6px}.ai-to-chart>span{font-size:26px;color:#3f6e9e}

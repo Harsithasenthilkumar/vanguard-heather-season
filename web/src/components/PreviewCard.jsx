@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawPreview, previewJpeg } from '../lib/preview.js'
 import { bestView, drawDropPreview } from '../lib/dropPreview.js'
-import { photoStyle } from '../lib/garment.js'
+import { photoDetails, photoStyle } from '../lib/garment.js'
 import { aiPhoto } from '../api.js'
 
 const NECK_NAMES = { crew: 'crew neck', scoop: 'scoop neck', v: 'V-neck', square: 'square neck', boat: 'boat neck', mock: 'mock neck', turtle: 'turtleneck' }
@@ -27,7 +27,7 @@ export default function PreviewCard({ result, style, request }) {
     setPhotoState('working')
     try {
       const image = previewJpeg(canvas.current)
-      const reply = await aiPhoto(image, photoStyle(request), request.colours)
+      const reply = await aiPhoto(image, photoStyle(request), request.colours, photoDetails(request))
       setPhoto(`data:image/jpeg;base64,${reply.image}`)
       setPhotoState('idle')
     } catch (error) {

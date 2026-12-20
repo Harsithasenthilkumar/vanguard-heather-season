@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 
-from . import aimotif, lettering
-from .models import MAX_CUSTOM_SIZE, AIMotif, Grid, Motif, TextMotif
+from . import aimotif, lettering, picture
+from .models import MAX_CUSTOM_SIZE, AIMotif, Grid, Motif, PictureMotif, TextMotif
 
 MOTIF_DIR = Path(__file__).parent / "motifs"
 BORDER_NAME = "border"
@@ -58,6 +58,8 @@ def to_grid(motif: Motif) -> Grid:
         return lettering.text_grid(motif.text)
     if isinstance(motif, AIMotif):
         return aimotif.tidy(motif.rows)
+    if isinstance(motif, PictureMotif):
+        return picture.tidy(motif.rows)
     if isinstance(motif, tuple):
         return parse_custom(motif)
     return load(motif)

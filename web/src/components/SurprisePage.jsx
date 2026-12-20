@@ -1,8 +1,20 @@
 import { useEffect, useState } from 'react'
-import { aiMotif, getQuiz, makeDesign, buildQuiz } from '../api.js'
-import { aiStyle } from '../lib/garment.js'
+import { aiMotif, getQuiz, makeDesign, buildQuiz, motifPicture } from '../api.js'
+import { aiStyle, pictureSize } from '../lib/garment.js'
+import { imageToRows } from '../lib/pictureMotif.js'
 import { fillPronouns, pronounsFor, questionSet, quizBody } from '../lib/surprise.js'
 import PreviewCard from './PreviewCard.jsx'
+
+function ChartThumb({ rows, colours }) {
+  const cell = Math.max(4, Math.floor(120 / Math.max(rows.length, rows[0].length)))
+  return (
+    <svg width={rows[0].length * cell} height={rows.length * cell} role="img" aria-label="The motif as a stitch chart">
+      {rows.flatMap((row, y) => [...row].map((ch, x) => (
+        <rect key={`${x}-${y}`} x={x * cell} y={y * cell} width={cell - 0.5} height={cell - 0.5} fill={ch === '#' ? colours[0] : colours[1]} />
+      )))}
+    </svg>
+  )
+}
 
 const OBSESSION_LABELS = { sports: '⚽ Sports', pet: '🐾 Their pet', music: '🎵 Music', movies: '🎬 Movies & shows', anime: '🌸 Anime', gaming: '🎮 Gaming' }
 const FIELD_LABELS = { sport: 'Which sport?', number: 'A lucky or jersey number?', kind: 'What kind?', breed: 'Breed?', colour: 'Fur colour?', name: 'Name?', vibe: 'What vibe?' }
@@ -37,6 +49,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
   const total = 7 + questions.length
   const go = (n = step + 1) => setStep(n)
 
+  // Try the AI picture first, then the AI text motif, then the engine's own motif. Each is checked by the engine.
   async function reveal(nextSeed) {
     setWorking('Knitting your sweater…')
     setError('')
@@ -44,18 +57,32 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
       const out = await buildQuiz(quizBody(state, nextSeed))
       let request = out.request
       let aiName = null
-      if (out.ai_answers) {
+      let picture = null
+      if (out.picture_subject) {
+        setWorking(`The AI is drawing ${out.picture_subject}…`)
+        try {
+          const { image } = await motifPicture(out.picture_subject, nextSeed)
+          const size = pictureSize(request)
+          const traced = { ...request, motif: { picture: await imageToRows(image, size.cols, size.rows) }, motif_label: out.picture_subject }
+          await makeDesign(traced)
+          request = traced
+          picture = image
+        } catch {
+          picture = null // fall through to the next option
+        }
+      }
+      if (!picture && out.ai_answers) {
         setWorking('The AI is drawing the motif…')
         try {
           const ai = await aiMotif(out.ai_answers, request.level, aiStyle(request))
           request = { ...request, motif: { ai: ai.rows } }
           aiName = ai.name
         } catch {
-          aiName = null // keep the engine's fallback motif
+          aiName = null // keep the engine's own motif
         }
       }
       const result = await makeDesign(request)
-      setOutcome({ out, request, result, aiName })
+      setOutcome({ out, request, result, aiName, picture })
       setSeed(nextSeed)
     } catch (e) {
       setError(e.message)
@@ -67,7 +94,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
   if (working) return <section className="quiz reveal"><div className="snow-spinner" aria-hidden="true">❄</div><h1>{working}</h1></section>
 
   if (outcome) {
-    const { out, request, result, aiName } = outcome
+    const { out, request, result, aiName, picture } = outcome
     const p = out.personality
     const style = options.styles.find((s) => s.key === request.style)
     return (
@@ -88,8 +115,19 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
               {p.palette.map((c) => <div key={c.hex}><i style={{ background: c.hex }} /><span>{c.meaning}</span></div>)}
             </div>
             <h2>Why this design</h2>
-            <ul className="because">{p.why.map((line) => <li key={line}>{line}</li>)}</ul>
+            <ul className="because">
+              {p.why.map((line, i) => [line, i]).filter(([line, i]) => !(picture && i > p.motif_line && line.includes('AI designer'))).map(([line, i]) => (
+                <li key={line}>{picture && i === p.motif_line ? `Our AI designer drew ${out.picture_subject}, and the engine turned it into stitches it checked can be knitted.` : line}</li>
+              ))}
+            </ul>
             {aiName && <p>The AI named its motif <b>{aiName}</b>.</p>}
+            {picture && (
+              <div className="ai-to-chart">
+                <figure><img src={`data:image/png;base64,${picture}`} alt={`The AI's drawing of ${out.picture_subject}`} /><figcaption>The AI drew {out.picture_subject}</figcaption></figure>
+                <span aria-hidden="true">→</span>
+                <figure><ChartThumb rows={result.main_motif} colours={request.colours} /><figcaption>We turned it into stitches</figcaption></figure>
+              </div>
+            )}
             <div className="wrap">
               <button className="dark" onClick={() => reveal(seed + 1)}>🎲 Show me another</button>
               <button className="dark" onClick={() => onOpenStudio(request, result)}>Make it yours →</button>

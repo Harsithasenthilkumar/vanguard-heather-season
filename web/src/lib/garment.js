@@ -87,3 +87,19 @@ export function chartsOf(result) {
     detail: `${chart[0].length} × ${chart.length} stitches · ${copies} ${copies === 1 ? 'copy' : 'copies'} · ${result.duplicate_stitches} stitches to embroider`,
   }]
 }
+
+// Words for the AI photo prompt: what the motif is and where it goes, so the photo matches the design.
+export function photoDetails(request) {
+  const details = {}
+  const motif = request.motif
+  if (typeof motif === 'string') details.motif = motif
+  else if (motif && 'text' in motif) details.motif = `the words "${motif.text.toUpperCase()}"`
+  else if (request.motif_label) details.motif = request.motif_label
+  if (request.garment === 'drop') details.placement = request.placement
+  return details
+}
+
+// How wide a traced AI picture is: the flat sweater has room for more detail.
+export function pictureSize(request) {
+  return request.garment === 'drop' ? { cols: 21, rows: 21 } : { cols: 15, rows: 15 }
+}
