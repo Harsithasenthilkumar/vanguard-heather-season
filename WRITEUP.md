@@ -80,17 +80,15 @@ AI tools we used
 
 •Claude (Anthropic), for writing and reviewing code, tests, debugging, reviewing teammates’ changes, and drafting this writeup.
 
-•\[Any other AI tools your team used, and what for]
-
 Everything the AI wrote went through our tests before we deployed it.
 
 Team and links
 
-Team Vanguard: Harsitha Senthilkumar (team lead: backend, knitting engine, AWS, testing), \[Teammate 2 name] (\[role]), \[Teammate 3 name] (\[role]).
+Team Vanguard: Harsitha Senthilkumar (team lead: backend, knitting engine, AWS, testing), Shanjana Priya K ( design, content and demo video), Varshni Kannan (website).
 
-•Live site: \[Amplify link]
+•Live site: [https://vanguard-heather-season.amplify.app/]
 
-•Demo video: \[YouTube link]
+•Demo video: [https://youtu.be/xcayVc9EGIo]
 
 •Code: https://github.com/Harsithasenthilkumar/vanguard-heather-season
 
