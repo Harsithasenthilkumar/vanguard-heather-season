@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 110
+src = ["backend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+
+[tool.mypy]
+strict = true
+mypy_path = "backend"
+
+[[tool.mypy.overrides]]
+module = ["boto3"]
+ignore_missing_imports = true  # boto3 ships without type hints
