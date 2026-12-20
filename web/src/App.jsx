@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { aiMotif, getOptions, loadDesign, makeDesign, motifPicture, saveDesign } from './api.js'
 import { DEFAULT_REQUEST, fitToLevel, motifKind } from './lib/request.js'
 import { aiStyle, pictureSize } from './lib/garment.js'
-import { imageToRows } from './lib/pictureMotif.js'
+import { imageToRows, svgDataUrl } from './lib/pictureMotif.js'
 import HomePage from './components/HomePage.jsx'
 import SurprisePage from './components/SurprisePage.jsx'
 import CustomisePage from './components/CustomisePage.jsx'
@@ -72,7 +72,8 @@ export default function App() {
     setAiWorking(true)
     setError('')
     try {
-      const { image } = await motifPicture(idea, Math.floor(Math.random() * 100000))
+      const { svg } = await motifPicture(idea)
+      const image = svgDataUrl(svg)
       const size = pictureSize(request)
       const rows = await imageToRows(image, size.cols, size.rows)
       await makeDesign({ ...request, motif: { picture: rows } }) // the engine checks it can be knitted

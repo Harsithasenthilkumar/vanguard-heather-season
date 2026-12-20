@@ -37,7 +37,7 @@ export default function DesignTab({ request, options, onChange, onLevel, aiInfo,
         <h3>Describe it, the AI draws it</h3>
         {(kind === 'ai' || kind === 'picture') && aiInfo && (
           <div className="ai-drawn">
-            {aiInfo.picture && <img src={`data:image/png;base64,${aiInfo.picture}`} alt={`The AI's drawing of ${aiInfo.name}`} />}
+            {aiInfo.picture && <img src={aiInfo.picture} alt={`The AI's drawing of ${aiInfo.name}`} />}
             <p><b>{aiInfo.name}</b>: {aiInfo.why}</p>
           </div>
         )}

@@ -1,53 +1,62 @@
-"""An AI-drawn motif picture, made with Stability AI's Stable Image Core on Amazon Bedrock.
+"""An AI-drawn motif picture: Amazon Nova 2 Lite draws a bold, flat icon as an SVG on Amazon Bedrock.
 
-The model draws a bold, flat, two-colour icon of the subject. The website turns the picture into a grid
-of stitches, and the engine checks that grid like any other motif before anyone sees a pattern.
+(Every text-to-image model on Bedrock is Legacy or in preview, so the drawing is made as SVG code by the
+same active model that designs motifs.) The website draws the SVG, traces it into a grid of stitches, and
+the engine checks that grid like any other motif before anyone sees a pattern.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from typing import Any
 
 SUBJECT = re.compile(r"^[A-Za-z0-9 '\-,.&]{2,60}$")
-MAX_SEED = 4294967295
-NEGATIVE_PROMPT = (
-    "text, letters, words, numbers, photo, realistic, 3d, shading, gradient, shadow, thin lines, outline only, "
-    "frame, border, background pattern, scenery, multiple objects, logo, watermark, colours"
-)
+MAX_SVG_CHARS = 30_000
+INK = "#1b2a41"
+SVG_BLOCK = re.compile(r"<svg\b.*?</svg>", re.IGNORECASE | re.DOTALL)
+# Anything that could run code or fetch something is refused (the browser only shows it as an image anyway).
+UNSAFE = re.compile(r"<script|<foreignObject|<image\b|\son\w+\s*=|href\s*=|url\(|<!ENTITY|<style", re.IGNORECASE)
+
+SYSTEM = "You are an icon designer. You answer with SVG code only, no explanation."
 
 
 def build_prompt(subject: str) -> str:
     return (
-        f"A simple flat icon of {subject}, one bold solid silhouette in dark navy on a plain white background, "
-        "centred and filling most of the square, chunky simple shapes with few details, clear outline shape, "
-        "like a cross-stitch or Fair Isle knitting motif, original design"
+        f"Draw a simple flat icon of {subject} as an SVG.\n"
+        'Rules: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">; first a white background '
+        '<rect width="100" height="100" fill="#ffffff"/>; then the drawing using ONLY solid filled shapes in '
+        f'fill="{INK}" (path, circle, ellipse, rect, polygon). Make one bold, chunky silhouette that fills most of '
+        "the square and is still recognisable when shrunk to 15 x 15 pixels. Use white shapes on top only for a few "
+        "big details such as eyes. No text, no gradients, no strokes thinner than 6, no images, no styles, no "
+        "scripts. Original design: no logos or well-known characters.\nReply with the SVG code only."
     )
 
 
-def picture_request(data: dict[str, Any]) -> dict[str, Any]:
+def picture_request(data: dict[str, Any]) -> str:
     subject = data.get("subject")
     if not isinstance(subject, str) or not SUBJECT.match(subject.strip()):
         raise ValueError('subject must be a short description, like "a sleeping fox" (letters only, 60 characters)')
-    seed = data.get("seed", 0)
-    if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed <= MAX_SEED:
-        raise ValueError("seed must be a whole number from 0 to 4294967295")
-    return {
-        "prompt": build_prompt(subject.strip()),
-        "negative_prompt": NEGATIVE_PROMPT,
-        "aspect_ratio": "1:1",
-        "output_format": "png",
-        "seed": seed,
-    }
+    return build_prompt(subject.strip())
+
+
+def clean_svg(text: str) -> str:
+    found = SVG_BLOCK.search(text)
+    if not found:
+        raise ValueError("the AI drawing didn't come out right. Try again.")
+    svg = found.group(0)
+    if len(svg) > MAX_SVG_CHARS or UNSAFE.search(svg):
+        raise ValueError("the AI drawing didn't come out right. Try again.")
+    return svg
 
 
 def generate(client: Any, data: dict[str, Any]) -> dict[str, Any]:
-    """Returns {"image": base64 png}. Raises ValueError when the model refuses."""
-    response = client.invoke_model(modelId=os.environ["MOTIF_MODEL_ID"], body=json.dumps(picture_request(data)))
-    body = json.loads(response["body"].read())
-    reason = (body.get("finish_reasons") or [None])[0]
-    if reason is not None:
-        raise ValueError(f"the AI couldn't draw that ({reason}). Try describing it another way.")
-    return {"image": body["images"][0]}
+    """Returns {"svg": "<svg ...>"}. Raises ValueError when the drawing can't be used."""
+    response = client.converse(
+        modelId=os.environ["MOTIF_MODEL_ID"],
+        system=[{"text": SYSTEM}],
+        messages=[{"role": "user", "content": [{"text": picture_request(data)}]}],
+        inferenceConfig={"maxTokens": 3000, "temperature": 0.7},
+    )
+    text = "".join(part.get("text", "") for part in response["output"]["message"]["content"])
+    return {"svg": clean_svg(text)}

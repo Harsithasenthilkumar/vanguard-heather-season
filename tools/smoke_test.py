@@ -157,12 +157,12 @@ def checks(s: Smoke, with_ai: bool) -> list[tuple[str, Callable[[], str]]]:
         return f"{out['personality']['name']}, AI draws {out['picture_subject']}"
 
     def motif_picture() -> str:
-        code, p = s.call("POST", "/motif-picture", {"subject": "a sleeping fox", "seed": 1})
+        code, p = s.call("POST", "/motif-picture", {"subject": "a sleeping fox"})
         status(code, 200, p)
-        data = base64.b64decode(p["image"])
-        expect(data[:4] == b"\x89PNG", "not a PNG")
-        Path("smoke_motif.png").write_bytes(data)
-        return "saved smoke_motif.png"
+        svg = p["svg"]
+        expect(svg.lstrip().lower().startswith("<svg") and svg.rstrip().lower().endswith("</svg>"), "not an SVG")
+        Path("smoke_motif.svg").write_text(svg, encoding="utf-8")
+        return "saved smoke_motif.svg (open it in a browser)"
 
     def ai_motif() -> str:
         code, a = s.call(

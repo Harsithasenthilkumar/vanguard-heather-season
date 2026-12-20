@@ -1,8 +1,5 @@
 """AI motif pictures: the request to Stability, and the traced grid the engine accepts."""
 
-import io
-import json
-
 import pytest
 
 import motif_picture
@@ -12,34 +9,49 @@ from engine.design import design
 HEART = ["..........", "..##..##..", ".########.", ".########.", "..######..", "...####...", "....##....", ".........."]
 
 
-class FakeStability:
-    def __init__(self, reply):
-        self.reply, self.sent = reply, None
+HEART_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#ffffff"/>'
+    '<path d="M50 85 L15 45 A18 18 0 0 1 50 25 A18 18 0 0 1 85 45 Z" fill="#1b2a41"/></svg>'
+)
 
-    def invoke_model(self, modelId, body):
-        self.sent = json.loads(body)
-        return {"body": io.BytesIO(json.dumps(self.reply).encode())}
+
+class FakeNova:
+    def __init__(self, text):
+        self.text, self.sent = text, None
+
+    def converse(self, **kwargs):
+        self.sent = kwargs
+        return {"output": {"message": {"content": [{"text": self.text}]}}}
 
 
 @pytest.fixture(autouse=True)
 def model_env(monkeypatch):
-    monkeypatch.setenv("MOTIF_MODEL_ID", "stability.stable-image-core-v1:1")
+    monkeypatch.setenv("MOTIF_MODEL_ID", "us.amazon.nova-2-lite-v1:0")
 
 
-def test_request_asks_for_a_flat_two_colour_icon():
-    client = FakeStability({"images": ["png"], "finish_reasons": [None], "seeds": [3]})
-    assert motif_picture.generate(client, {"subject": "a sleeping fox", "seed": 3}) == {"image": "png"}
-    assert "a sleeping fox" in client.sent["prompt"] and "white background" in client.sent["prompt"]
-    assert client.sent["aspect_ratio"] == "1:1" and client.sent["output_format"] == "png" and client.sent["seed"] == 3
+def test_nova_draws_a_flat_icon_as_svg():
+    client = FakeNova("Here you go:\n" + HEART_SVG + "\nEnjoy!")
+    assert motif_picture.generate(client, {"subject": "a heart"}) == {"svg": HEART_SVG}
+    prompt = client.sent["messages"][0]["content"][0]["text"]
+    assert "a heart" in prompt and "No text" in prompt and "no logos" in prompt
 
 
-def test_a_refused_picture_explains_itself():
-    client = FakeStability({"images": [""], "finish_reasons": ["Filter reason: prompt"], "seeds": [1]})
-    with pytest.raises(ValueError, match="couldn't draw"):
-        motif_picture.generate(client, {"subject": "a fox"})
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "no drawing here",
+        HEART_SVG.replace("</svg>", "<script>alert(1)</script></svg>"),
+        HEART_SVG.replace("<path", '<path onload="x()"'),
+        HEART_SVG.replace("<path", '<image href="http://evil.example/a.png"/><path'),
+        "<svg>" + "x" * 40_000 + "</svg>",
+    ],
+)
+def test_unusable_or_unsafe_drawings_are_refused(reply):
+    with pytest.raises(ValueError):
+        motif_picture.generate(FakeNova(reply), {"subject": "a heart"})
 
 
-@pytest.mark.parametrize("bad", [{}, {"subject": "x"}, {"subject": "<script>"}, {"subject": "fox", "seed": -1}])
+@pytest.mark.parametrize("bad", [{}, {"subject": "x"}, {"subject": "<script>"}, {"subject": 5}])
 def test_bad_picture_requests_raise(bad):
     with pytest.raises(ValueError):
         motif_picture.picture_request(bad)
@@ -92,7 +104,13 @@ def test_surprise_me_gives_the_ai_a_subject_unless_it_is_words():
 
 
 def test_motif_line_points_at_the_motif_reason():
-    base = {"for": "me", "fit": "men", "skill": "expert", "answers": {f"q{n}": 0 for n in range(3, 10)},
-            "size": "L", "seed": 5}
+    base = {
+        "for": "me",
+        "fit": "men",
+        "skill": "expert",
+        "answers": {f"q{n}": 0 for n in range(3, 10)},
+        "size": "L",
+        "seed": 5,
+    }
     p = blindbox.build(base)["personality"]
     assert "motif" in p["why"][p["motif_line"]]

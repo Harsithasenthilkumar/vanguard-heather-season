@@ -59,35 +59,18 @@ class Stability:  # sends the preview straight back, so the photo slot fills wit
 handler._table, handler._bedrock_text, handler._bedrock = Table(), Nova(), Stability()
 
 
-def _png_heart() -> str:
-    """A 256x256 navy heart on white, as base64 PNG, standing in for Stability's drawing."""
-    import base64 as b64
-    import struct
-    import zlib
-
-    size, raw = 256, bytearray()
-    for y in range(size):
-        raw.append(0)
-        for x in range(size):
-            u, v = (x - 128) / 90, (110 - y) / 90
-            inside = (u * u + v * v - 1) ** 3 - u * u * v**3 <= 0
-            raw += bytes((30, 40, 75) if inside else (255, 255, 255))
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
-    return b64.b64encode(png).decode()
+HEART_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#ffffff"/>'
+    '<path d="M50 85 L15 45 A18 18 0 0 1 50 25 A18 18 0 0 1 85 45 Z" fill="#1b2a41"/></svg>'
+)
 
 
-class StableCore:  # draws the same heart whatever the subject
-    def invoke_model(self, modelId, body):
-        data = {"images": [_png_heart()], "finish_reasons": [None], "seeds": [1]}
-        return {"body": io.BytesIO(json.dumps(data).encode())}
+class PictureNova:  # draws the same heart whatever the subject
+    def converse(self, **kw):
+        return {"output": {"message": {"content": [{"text": HEART_SVG}]}}}
 
 
-handler._bedrock_picture = StableCore()
+handler._bedrock_picture = PictureNova()
 
 ROUTES = [
     ("GET", r"/options$", "GET /options", None),
