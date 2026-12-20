@@ -17,7 +17,7 @@ Terminal 2:
 ```
 .\.venv\Scripts\python tools\smoke_test.py http://127.0.0.1:8787 --ai
 ```
-All 14 should pass. Locally the AI is fake: the motif picture is always a heart, and the photo is the picture sent back.
+All 14 should pass. Locally the AI is fake: the motif drawing is always a heart, and the photo is the picture sent back.
 
 ## 2. On the live API
 Without AI (free, 10 checks):
@@ -28,7 +28,7 @@ With AI (14 checks, costs a few rupees for the pictures and photos):
 ```
 .\.venv\Scripts\python tools\smoke_test.py https://833dgyphr7.execute-api.ap-south-1.amazonaws.com --ai
 ```
-It saves `smoke_motif.png`, `smoke_photo_yoke.jpg` and `smoke_photo_drop.jpg` in the folder you ran it from,
+It saves `smoke_motif.svg`, `smoke_photo_yoke.jpg` and `smoke_photo_drop.jpg` in the folder you ran it from,
 so you can look at what the AI made. Don't commit those files.
 
 ## What it checks
@@ -42,7 +42,7 @@ so you can look at what the AI made. Don't commit those files.
 8. POST /design: a newborn drop-shoulder sweater, with shoulder buttons
 9. GET /quiz: 7 + 7 questions
 10. POST /quiz: a personality, an AI subject, and a design the engine accepts
-11. POST /motif-picture (--ai): a PNG drawn by Stability Stable Image Core
+11. POST /motif-picture (--ai): an SVG icon drawn by Amazon Nova 2 Lite
 12. POST /ai-motif (--ai): Nova draws an 11-wide motif
 13. POST /photo (--ai): round-yoke photo
 14. POST /photo (--ai): drop-shoulder photo with motif and placement

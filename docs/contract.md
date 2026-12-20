@@ -236,10 +236,12 @@ Response: `{ "request": { a full /design request, either garment }, "ai_answers"
 # Added 20 Dec (afternoon): AI motif pictures and a bigger motif library
 
 ## POST /motif-picture: the AI draws a motif picture
-Request: `{ "subject": "a sleeping fox", "seed": 42 }`. `subject`: 2–60 characters (letters, numbers, spaces, `' - , . &`).
-`seed`: optional whole number 0–4294967295; the same seed and subject give the same picture.
-Response: `{ "image": "<base64 PNG>" }`: a bold dark shape on white, from Stability AI Stable Image Core (us-west-2).
-The website traces it into rows of `#` and `.` and sends them to `/design` as `"motif": { "picture": [rows] }`.
+Request: `{ "subject": "a sleeping fox" }`. `subject`: 2–60 characters (letters, numbers, spaces, `' - , . &`).
+Response: `{ "svg": "<svg ...>...</svg>" }`: a bold flat icon in one dark colour on white, drawn as SVG code by
+Amazon Nova 2 Lite (us-east-1). (Every text-to-image model on Bedrock is Legacy or in preview, so Nova draws it.)
+SVGs with scripts, event handlers, links, images or styles are refused. Show it only as an `<img>`.
+The website draws it on a canvas, traces it into rows of `#` and `.` and sends them to `/design` as
+`"motif": { "picture": [rows] }`.
 
 ## New motif kind: `{ "picture": [rows] }`
 Rows traced from an AI picture: up to 24 x 24, all the same length. Allowed at every level. The engine trims blank

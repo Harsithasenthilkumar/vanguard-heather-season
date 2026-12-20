@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { aiMotif, getQuiz, makeDesign, buildQuiz, motifPicture } from '../api.js'
 import { aiStyle, pictureSize } from '../lib/garment.js'
-import { imageToRows } from '../lib/pictureMotif.js'
+import { imageToRows, svgDataUrl } from '../lib/pictureMotif.js'
 import { fillPronouns, pronounsFor, questionSet, quizBody } from '../lib/surprise.js'
 import PreviewCard from './PreviewCard.jsx'
 
@@ -61,7 +61,8 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
       if (out.picture_subject) {
         setWorking(`The AI is drawing ${out.picture_subject}…`)
         try {
-          const { image } = await motifPicture(out.picture_subject, nextSeed)
+          const { svg } = await motifPicture(out.picture_subject)
+          const image = svgDataUrl(svg)
           const size = pictureSize(request)
           const traced = { ...request, motif: { picture: await imageToRows(image, size.cols, size.rows) }, motif_label: out.picture_subject }
           await makeDesign(traced)
@@ -123,7 +124,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
             {aiName && <p>The AI named its motif <b>{aiName}</b>.</p>}
             {picture && (
               <div className="ai-to-chart">
-                <figure><img src={`data:image/png;base64,${picture}`} alt={`The AI's drawing of ${out.picture_subject}`} /><figcaption>The AI drew {out.picture_subject}</figcaption></figure>
+                <figure><img src={picture} alt={`The AI's drawing of ${out.picture_subject}`} /><figcaption>The AI drew {out.picture_subject}</figcaption></figure>
                 <span aria-hidden="true">→</span>
                 <figure><ChartThumb rows={result.main_motif} colours={request.colours} /><figcaption>We turned it into stitches</figcaption></figure>
               </div>

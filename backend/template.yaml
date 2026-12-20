@@ -125,18 +125,15 @@ Resources:
       Timeout: 29
       Environment:
         Variables:
-          MOTIF_MODEL_ID: stability.stable-image-core-v1:1
-          MOTIF_MODEL_REGION: us-west-2
+          MOTIF_MODEL_ID: us.amazon.nova-2-lite-v1:0
+          MOTIF_MODEL_REGION: us-east-1
       Policies:
         - Statement:
             - Effect: Allow
               Action: bedrock:InvokeModel
-              Resource: arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1
-            - Effect: Allow
-              Action:
-                - aws-marketplace:ViewSubscriptions
-                - aws-marketplace:Subscribe
-              Resource: "*"
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/us.amazon.nova-2-lite-v1:0
       Events:
         MotifPicture:
           Type: HttpApi

@@ -24,4 +24,4 @@ export const aiPhoto = (image, style, colours, details = {}) => call('POST', '/p
 export const calculate = (tool, body) => call('POST', `/calc/${tool}`, body)
 export const getQuiz = () => call('GET', '/quiz')
 export const buildQuiz = (answers) => call('POST', '/quiz', answers)
-export const motifPicture = (subject, seed = 0) => call('POST', '/motif-picture', { subject, seed })
+export const motifPicture = (subject) => call('POST', '/motif-picture', { subject })

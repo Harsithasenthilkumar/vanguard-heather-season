@@ -1,4 +1,4 @@
-// Turn an AI-drawn picture into a grid of stitches: find the dark shape, crop to it, and decide each
+// Turn an AI-drawn picture (an SVG icon from Nova) into a grid of stitches: find the dark shape, crop to it, and decide each
 // stitch by how much of its little square is dark. The engine then checks the grid like any motif.
 
 const SAMPLE = 256 // the picture is shrunk to this many pixels across before tracing
@@ -78,10 +78,15 @@ function cleanUp(grid) {
   }))
 }
 
-// Browser only: base64 PNG in, rows out.
-export async function imageToRows(base64png, cols, maxRows) {
+// An SVG drawing as something an <img> can show. Shown as an image, an SVG can't run any code.
+export function svgDataUrl(svg) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+// Browser only: a picture (data URL) in, rows out.
+export async function imageToRows(src, cols, maxRows) {
   const image = new Image()
-  image.src = `data:image/png;base64,${base64png}`
+  image.src = src
   await image.decode()
   const canvas = document.createElement('canvas')
   canvas.width = SAMPLE
