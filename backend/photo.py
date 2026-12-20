@@ -95,6 +95,7 @@ def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None,
     return (
         f"({main} knitted sweater body:1.4), "
         f"({pattern} {what} in a Fair Isle ring around the round yoke on {main}:1.3), "
+        f"(plain {main} body and sleeves below the yoke:1.2), "
         f"{STYLES[style].label.lower()} style{f', ({NECK_WORDS[neck]}:1.2)' if neck else ''}, "
         f"hand-knitted wool {who} round-yoke pullover, exactly the shape and motifs of "
         f"the sketch, {ending}"
@@ -104,7 +105,8 @@ def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None,
 def negative_prompt(colours: tuple[str, str]) -> str:
     """Also rule out the commonest mistake: the two colours swapped."""
     pattern, main = colour_name(colours[0]), colour_name(colours[1])
-    return NEGATIVE_PROMPT if pattern == main else f"{NEGATIVE_PROMPT}, ({pattern} sweater body:1.3)"
+    base = f"{NEGATIVE_PROMPT}, (motifs on the body or sleeves:1.3)"
+    return base if pattern == main else f"{base}, ({pattern} sweater body:1.3)"
 
 
 def photo_request(data: dict[str, Any]) -> dict[str, Any]:

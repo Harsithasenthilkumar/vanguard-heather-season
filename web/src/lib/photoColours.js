@@ -140,12 +140,15 @@ export function recolourPixels(data, w, h, colours) {
   const [pattern, main] = [hexRgb(colours[0]), hexRgb(colours[1])]
   const target = count[1] >= count[0] ? [pattern, main] : [main, pattern]
   const mean = light.map((sum, k) => sum / count[k])
+  const motif = count[1] >= count[0] ? 0 : 1
   for (let p = 0; p < labels.length; p++) {
     const k = labels[p]
     if (k < 0 || k > 1) continue // background, shadow or outside the sweater
+    // At the outline a "motif" pixel is usually edge shading, a cuff or the hem: give it the body colour.
+    const as = k === motif && !deep[p] ? 1 - motif : k
     const i = p * 4
     const shade = lum(data[i], data[i + 1], data[i + 2]) / Math.max(1, mean[k])
-    for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, target[k][c] * shade)
+    for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, target[as][c] * shade)
   }
   return true
 }

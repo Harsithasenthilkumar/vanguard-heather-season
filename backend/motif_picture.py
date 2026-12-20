@@ -26,7 +26,10 @@ def build_prompt(subject: str) -> str:
         f"Draw a simple flat icon that represents {subject} as an SVG. If it is an idea, a feeling or a genre "
         "rather than a thing, draw one clear object that stands for it (for example a magnifying glass for "
         "mystery, a mug for cosy evenings). Draw the whole object as people usually picture it, seen straight on, "
-        "and symmetrical when the object is. It must not look like a letter, a number or a logo.\n"
+        "and symmetrical when the object is. It must not look like a letter, a number or a logo. It will be knitted "
+        "on a grid of only about 15 by 15 stitches, so draw a bold solid silhouette, like a cookie-cutter shape: no "
+        "small inner details, every part at least 12 units thick, and any hole inside the shape at least 15 units "
+        "wide.\n"
         'Rules: <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">; '
         'first a white background '
         '<rect width="100" height="100" fill="#ffffff"/>; then the drawing using ONLY solid filled shapes in '

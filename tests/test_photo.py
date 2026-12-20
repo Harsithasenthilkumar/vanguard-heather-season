@@ -35,6 +35,8 @@ def test_colour_weights_and_neck_reach_the_prompt():
     prompt = body["prompt"]
     assert prompt.startswith("(pink knitted sweater body:1.4)")
     assert "cropped balloon style, (tall folded turtleneck:1.2)" in prompt
+    assert "(plain pink body and sleeves below the yoke:1.2)" in prompt
+    assert "(motifs on the body or sleeves:1.3)" in body["negative_prompt"]
     assert body["negative_prompt"].endswith("(forest green sweater body:1.3)")
     assert "turtleneck" not in photo.photo_request({**GOOD, "style": "women-ruffle"})["prompt"]
     drop = photo.photo_request({**GOOD, "style": "drop-men", "neck": "v", "motif": "pine", "placement": "chest"})
