@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from .styles import KIDS_FLOAT_LIMIT, NECKS, STYLES, Neck
+
 Grid = list[list[int]]  # 1 = pattern colour, 0 = background colour
 Scale = Literal["S", "M", "L"]
 Level = Literal["beginner", "intermediate", "expert"]
@@ -20,7 +22,14 @@ class TextMotif:
     text: str  # a short phrase, knitted in a 5x7 stitch font
 
 
-Motif = str | tuple[str, ...] | TextMotif  # library name, custom rows of '#' and '.', or a phrase
+
+
+@dataclass(frozen=True)
+class AIMotif:
+    rows: tuple[str, ...]  # drawn by the AI from the quiz; tidied by engine.aimotif
+
+
+Motif = str | tuple[str, ...] | TextMotif | AIMotif  # library name, custom rows, a phrase, or AI-designed
 
 
 @dataclass(frozen=True)
@@ -56,14 +65,17 @@ class DesignRequest:
     bands: int
     scale: Scale
     level: Level
+    style: str  # a key of styles.STYLES
+    neck: Neck | None = None  # None keeps the style's own neckline
 
     @property
     def float_limit(self) -> int:
-        return LEVELS[self.level].float_limit
+        limit = LEVELS[self.level].float_limit
+        return min(limit, KIDS_FLOAT_LIMIT) if STYLES[self.style].group == "kids" else limit
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DesignRequest:
-        chest = _number(data, "chest_cm", 60, 160)
+        chest = _number(data, "chest_cm", 45, 160)
         ease = _number(data, "ease_cm", 0, 30)
 
         gauge_raw = data.get("gauge")
@@ -92,11 +104,19 @@ class DesignRequest:
         if scale not in SCALE_FACTOR:
             raise ValueError("scale must be S, M or L")
 
+        style = data.get("style")
+        if style not in STYLES:
+            raise ValueError(f"style must be one of: {', '.join(STYLES)}")
+
         level = data.get("level")
         if level not in LEVELS:
             raise ValueError("level must be beginner, intermediate or expert")
         motif = _motif(data.get("motif"))
         _check_level(LEVELS[level], level, motif, bands, scale)
+
+        neck = data.get("neck")
+        if neck is not None and neck not in NECKS:
+            raise ValueError(f"neck must be one of: {', '.join(NECKS)}")
 
         return cls(
             chest_cm=chest,
@@ -107,6 +127,8 @@ class DesignRequest:
             bands=bands,
             scale=scale,
             level=level,
+            style=style,
+            neck=neck,
         )
 
 
@@ -117,10 +139,13 @@ def _check_level(rules: LevelRules, level: str, motif: Motif, bands: int, scale:
         raise ValueError(f"{level} level uses {allowed} band(s). Pick a higher level for more.")
     if scale not in rules.scales:
         raise ValueError(f"{level} level offers scale {' or '.join(rules.scales)}.")
+    if isinstance(motif, AIMotif):
+        return  # AI-designed motifs suit every level: catches keep floats within the level's limit
     if isinstance(motif, TextMotif):
         if not rules.text:
             raise ValueError("knitting a phrase is for intermediate and expert levels.")
-    elif isinstance(motif, tuple):
+        return
+    if isinstance(motif, tuple):
         if not rules.custom:
             raise ValueError("drawing or uploading your own motif is for expert level.")
     elif rules.motifs is not None and motif not in rules.motifs:
@@ -142,12 +167,19 @@ def _motif(value: Any) -> Motif:
         return value
     if isinstance(value, dict) and isinstance(value.get("text"), str):
         return TextMotif(value["text"])
+    if isinstance(value, dict) and isinstance(value.get("ai"), list):
+        rows = value["ai"]
+        if not rows or len(rows) > MAX_CUSTOM_SIZE or not all(isinstance(r, str) for r in rows):
+            raise ValueError("ai motif must be a list of rows made of # and .")
+        return AIMotif(tuple(rows))
     if isinstance(value, dict) and isinstance(value.get("custom"), list):
         rows = value["custom"]
         if not rows or not all(isinstance(r, str) for r in rows):
             raise ValueError("custom motif must be a list of rows made of # and .")
         return tuple(rows)
-    raise ValueError("motif must be a library name, {\"custom\": [rows of # and .]} or {\"text\": \"...\"}")
+    raise ValueError(
+        "motif must be a library name, {\"custom\": [...]}, {\"text\": \"...\"} or {\"ai\": [...]}"
+    )
 
 
 @dataclass(frozen=True)
@@ -167,8 +199,8 @@ class Band:
     stitches: int  # stitch count of the round this band is knitted on
     tile_width: int
     repeats: int
-    chart: Grid  # one tile, after scaling, gauge stretch and float fixes
-    added_stitches: tuple[tuple[int, int], ...]  # (row, col) flipped to break floats
+    chart: Grid  # one tile, after scaling and gauge stretch; exactly the design
+    catch_stitches: tuple[tuple[int, int], ...]  # (row, col): catch the carried yarn behind this stitch
 
 
 @dataclass(frozen=True)
@@ -179,8 +211,16 @@ class IncreaseRound:
 
 
 @dataclass(frozen=True)
+class Section:
+    section: str
+    steps: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class DesignResult:
     counts: StitchCounts
     bands: tuple[Band, ...]
     increases: tuple[IncreaseRound, ...]
+    instructions: tuple[Section, ...]
     warnings: tuple[str, ...]
+    main_motif: tuple[str, ...]  # the main band's motif before scaling, as rows of '#' and '.'

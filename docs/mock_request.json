@@ -12,5 +12,6 @@
   "motif": "snowflake",
   "bands": 3,
   "scale": "S",
-  "level": "intermediate"
+  "level": "intermediate",
+  "style": "men-crew"
 }

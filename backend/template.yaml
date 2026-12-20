@@ -16,6 +16,9 @@ Resources:
         AllowOrigins: ["*"]
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [content-type]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
 
   DesignsTable:
     Type: AWS::DynamoDB::Table
@@ -58,12 +61,85 @@ Resources:
             ApiId: !Ref Api
             Path: /designs/{id}
             Method: get
+        Options:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /options
+            Method: get
+        QuizQuestions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /quiz
+            Method: get
+        QuizResult:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /quiz
+            Method: post
 
         Calculator:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Path: /calc/{tool}
+            Method: post
+
+  PhotoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: handler.lambda_handler
+      Timeout: 29
+      Environment:
+        Variables:
+          PHOTO_MODEL_ID: us.stability.stable-image-control-structure-v1:0
+          PHOTO_MODEL_REGION: us-east-1
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/stability.stable-image-control-structure-v1:0
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/us.stability.stable-image-control-structure-v1:0
+            - Effect: Allow
+              Action:
+                - aws-marketplace:ViewSubscriptions
+                - aws-marketplace:Subscribe
+              Resource: "*"
+      Events:
+        Photo:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /photo
+            Method: post
+
+  AIMotifFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: handler.lambda_handler
+      Timeout: 29
+      Environment:
+        Variables:
+          DESIGN_MODEL_ID: us.amazon.nova-2-lite-v1:0
+          DESIGN_MODEL_REGION: us-east-1
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/us.amazon.nova-2-lite-v1:0
+      Events:
+        AIMotif:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /ai-motif
             Method: post
 
 Outputs:
