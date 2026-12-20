@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Heather Season - knittable winter sweater pattern generator
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  DesignsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  DesignFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: handler.lambda_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref DesignsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DesignsTable
+      Events:
+        Design:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /design
+            Method: post
+        Save:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /designs
+            Method: post
+        Load:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /designs/{id}
+            Method: get
+
+        Calculator:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /calc/{tool}
+            Method: post
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the website's VITE_API_URL
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
