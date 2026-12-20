@@ -170,3 +170,19 @@ test('a photo with the two yarn colours swapped is repainted: the bigger part be
   assert.ok(motif[1] > motif[0], `motif should be green now, got ${motif}`)
   assert.deepEqual(at(5, 5), [140, 125, 110]) // background untouched
 })
+
+test('an outline drawing is filled into a solid shape, a solid one is left alone', async () => {
+  const { fillHoles, inkShareInBox, traceMask } = await import('../src/lib/pictureMotif.js')
+  const size = 40
+  const ring = new Uint8Array(size * size)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x - 20, y - 20)
+    if (d <= 15 && d >= 12) ring[y * size + x] = 1
+  }
+  assert.ok(inkShareInBox(ring, size) < 0.35)
+  const filled = fillHoles(ring, size)
+  assert.equal(filled[20 * size + 20], 1) // the middle is filled
+  assert.equal(filled[0], 0) // the outside stays empty
+  const rows = traceMask(filled, size, 9, 9)
+  assert.equal(rows[Math.floor(rows.length / 2)][4], '#')
+})

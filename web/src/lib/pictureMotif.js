@@ -107,18 +107,52 @@ async function pictureMask(src) {
   return dark
 }
 
+// Fill everything a flood from the picture's edge can't reach: an outline drawing (a ring shaped like a heart)
+// becomes the solid shape it outlines.
+export function fillHoles(dark, size) {
+  const outside = new Uint8Array(dark.length)
+  const stack = []
+  for (let i = 0; i < size; i++) stack.push(i, (size - 1) * size + i, i * size, i * size + size - 1)
+  while (stack.length) {
+    const p = stack.pop()
+    if (outside[p] || dark[p]) continue
+    outside[p] = 1
+    const x = p % size
+    if (x > 0) stack.push(p - 1)
+    if (x < size - 1) stack.push(p + 1)
+    if (p >= size) stack.push(p - size)
+    if (p < dark.length - size) stack.push(p + size)
+  }
+  return Uint8Array.from(outside, (v) => (v ? 0 : 1))
+}
+
+// Share of the drawing's own box that is ink: a thin outline is mostly empty inside.
+export function inkShareInBox(dark, size) {
+  let x0 = size, x1 = -1, y0 = size, y1 = -1, ink = 0
+  for (let p = 0; p < dark.length; p++) {
+    if (!dark[p]) continue
+    const x = p % size, y = (p - x) / size
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); ink++
+  }
+  return x1 < 0 ? 0 : ink / ((x1 - x0 + 1) * (y1 - y0 + 1))
+}
+
 // Trace the picture, and let `accept` (the engine) say whether the stitches can be knitted.
 // A thin drawing may need a bolder trace, a heavy one a lighter trace, so a few settings are tried.
 export async function pictureToMotif(src, cols, maxRows, accept) {
-  const dark = await pictureMask(src)
+  const drawn = await pictureMask(src)
+  // A thin outline traces into a ring of stitches: try it filled in first. A solid drawing is left as it is.
+  const masks = inkShareInBox(drawn, SAMPLE) < 0.35 ? [fillHoles(drawn, SAMPLE), drawn] : [drawn]
   let lastError = null
-  for (const share of INK_SHARES) {
-    try {
-      const rows = traceMask(dark, SAMPLE, cols, maxRows, share)
-      await accept(rows)
-      return rows
-    } catch (e) {
-      lastError = e
+  for (const dark of masks) {
+    for (const share of INK_SHARES) {
+      try {
+        const rows = traceMask(dark, SAMPLE, cols, maxRows, share)
+        await accept(rows)
+        return rows
+      } catch (e) {
+        lastError = e
+      }
     }
   }
   throw lastError ?? new Error('The AI drawing could not be turned into stitches.')
