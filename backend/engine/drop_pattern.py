@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .drop import BUTTON_TAB_ROWS, PLACEMENTS, DropRequest, MotifPlace, PieceCounts
+from .drop import BUTTON_TAB_ROWS, PLACEMENTS, DesignLayer, DropRequest, MotifPlace, PieceCounts
 from .models import Grid, Section
 from .pattern import _needle
 
@@ -11,13 +11,23 @@ def _cm(rows_or_sts: int, per_10cm: float) -> str:
     return f"{rows_or_sts / per_10cm * 10:.1f} cm"
 
 
-def _materials(req: DropRequest, c: PieceCounts) -> Section:
+def _materials(req: DropRequest, c: PieceCounts, layers: tuple[DesignLayer, ...] = ()) -> Section:
     needle = _needle(req.gauge.sts)
     buttons = ("2 small buttons for the shoulder opening.",) if c.neck.shoulder_opening else ()
+    extra_colours: list[str] = []
+    seen = {req.colours[0].lower()}
+    for layer in layers[1:]:
+        if layer.colour.lower() not in seen:
+            seen.add(layer.colour.lower())
+            extra_colours.append(layer.colour)
+    accent_line = (
+        (f"Additional accent colours for extra designs: {', '.join(extra_colours)}.",) if extra_colours else ()
+    )
     return Section(
         "Materials",
         (
             f"Colour A (design): {req.colours[0]}. Colour B (main): {req.colours[1]}.",
+            *accent_line,
             "Colour B knits the whole sweater. Colour A is only used to embroider the design, so you need far less.",
             f"Straight needles (or a circular used flat) around {needle} mm, "
             "and a pair about 0.5 mm smaller for the rib.",
@@ -125,28 +135,57 @@ def _sleeves(c: PieceCounts, req: DropRequest) -> Section:
     return Section("Sleeves (make 2)", tuple(steps))
 
 
-def _design(req: DropRequest, c: PieceCounts, places: tuple[MotifPlace, ...], chart: Grid) -> Section:
+def _placement_step(placement: str, places: tuple[MotifPlace, ...], chart: Grid, colour: str | None = None) -> str:
     h, w = len(chart), len(chart[0])
     first = places[0]
+    where = PLACEMENTS[placement]
+    colour_note = f" in {colour}" if colour else ""
+    if len(places) == 1:
+        piece = "each sleeve" if first.piece == "sleeve" else f"the {first.piece}"
+        return (
+            f"{where}{colour_note} ({w} sts x {h} rows): on {piece}, the bottom row of the chart sits on row "
+            f"{first.row}, and its right-hand stitch is {first.stitch + 1} stitches in from the right edge."
+        )
+    return (
+        f"{where}{colour_note} ({w} sts x {h} rows): {len(places)} motifs in all. The placement picture in the app "
+        f"shows where each one goes; the first starts on row {first.row}, {first.stitch + 1} stitches in from the "
+        "right edge."
+    )
+
+
+def _design(
+    req: DropRequest,
+    c: PieceCounts,
+    places: tuple[MotifPlace, ...],
+    chart: Grid,
+    layers: tuple[DesignLayer, ...] = (),
+) -> Section:
     steps = [
         "Add the design before sewing up, with the pieces flat and the right side facing you.",
         "Duplicate stitch: with colour A on the tapestry needle, cover each knitted V that is filled on the chart. "
         "Bring the needle up at the bottom of the V, pass it behind the two legs of the stitch above, and go back "
         "down where you came up. Keep it as loose as the knitting.",
-        f"The chart is {w} stitches wide and {h} rows tall.",
     ]
-    where = PLACEMENTS[req.placement]
-    if len(places) == 1:
-        piece = "each sleeve" if first.piece == "sleeve" else f"the {first.piece}"
-        steps.append(
-            f"{where}: on {piece}, the bottom row of the chart sits on row {first.row}, and its right-hand stitch is "
-            f"{first.stitch + 1} stitches in from the right edge."
-        )
+    if len(layers) <= 1:
+        h, w = len(chart), len(chart[0])
+        first = places[0]
+        steps.append(f"The chart is {w} stitches wide and {h} rows tall.")
+        where = PLACEMENTS[req.placement]
+        if len(places) == 1:
+            piece = "each sleeve" if first.piece == "sleeve" else f"the {first.piece}"
+            steps.append(
+                f"{where}: on {piece}, the bottom row of the chart sits on row {first.row}, and its right-hand stitch "
+                f"is {first.stitch + 1} stitches in from the right edge."
+            )
+        else:
+            steps.append(
+                f"{where}: {len(places)} motifs in all. The placement picture in the app shows where each one goes; "
+                f"the first starts on row {first.row}, {first.stitch + 1} stitches in from the right edge."
+            )
     else:
-        steps.append(
-            f"{where}: {len(places)} motifs in all. The placement picture in the app shows where each one goes; "
-            f"the first starts on row {first.row}, {first.stitch + 1} stitches in from the right edge."
-        )
+        for idx, layer in enumerate(layers, start=1):
+            where = _placement_step(layer.placement, layer.places, layer.motif_chart, layer.colour)
+            steps.append(f"Design {idx}: {where}")
     if req.level == "beginner":
         steps.append("New to duplicate stitch? Practise on your swatch first. It's slow at first and fast after a few.")
     return Section("Add your design", tuple(steps))
@@ -204,13 +243,19 @@ def _finishing(req: DropRequest, c: PieceCounts) -> Section:
     return Section("Finishing", tuple(steps))
 
 
-def write_pattern(req: DropRequest, c: PieceCounts, places: tuple[MotifPlace, ...], chart: Grid) -> tuple[Section, ...]:
+def write_pattern(
+    req: DropRequest,
+    c: PieceCounts,
+    places: tuple[MotifPlace, ...],
+    chart: Grid,
+    layers: tuple[DesignLayer, ...] = (),
+) -> tuple[Section, ...]:
     return (
-        _materials(req, c),
+        _materials(req, c, layers),
         _gauge(req),
         _back(c, req),
         _front(c, req),
         _sleeves(c, req),
-        _design(req, c, places, chart),
+        _design(req, c, places, chart, layers),
         _finishing(req, c),
     )

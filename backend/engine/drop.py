@@ -69,6 +69,7 @@ MOTIF_GAP_STS = 3
 RIB_STRETCH = 1.5  # a K1, P1 neckband stretches at least this much to go over the head
 KIDS_NECK_WIDER = 1.25  # children's heads are big for their shoulders
 BUTTON_TAB_ROWS = 5
+MAX_EXTRA_DESIGNS = 4
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,14 @@ CUSTOM_FIELDS: dict[str, tuple[float, float]] = {
 
 
 @dataclass(frozen=True)
+class ExtraDesign:
+    motif: Motif
+    scale: Scale
+    placement: Placement
+    colour: str | None = None
+
+
+@dataclass(frozen=True)
 class DropRequest:
     group: sizes.Group
     size: str | None
@@ -107,6 +116,7 @@ class DropRequest:
     level: Level
     neckline: str
     placement: Placement
+    extras: tuple[ExtraDesign, ...] = ()
 
     @property
     def is_kids(self) -> bool:
@@ -183,6 +193,34 @@ class DropRequest:
         if placement not in PLACEMENTS:
             raise ValueError(f"placement must be one of: {', '.join(PLACEMENTS)}")
 
+        extras_raw = data.get("extras") or []
+        if not isinstance(extras_raw, list) or len(extras_raw) > MAX_EXTRA_DESIGNS:
+            raise ValueError(f"extras must be a list of at most {MAX_EXTRA_DESIGNS} additional designs")
+        extras: list[ExtraDesign] = []
+        used_placements = {placement}
+        for idx, item in enumerate(extras_raw):
+            if not isinstance(item, dict):
+                raise ValueError(f"extras[{idx}] must be an object with motif, scale and placement")
+            ex_scale = item.get("scale", scale)
+            if ex_scale not in SCALE_FACTOR:
+                raise ValueError(f"extras[{idx}].scale must be S, M or L")
+            ex_motif = _motif(item.get("motif"))
+            if isinstance(ex_motif, tuple) and not LEVELS[level].custom:
+                raise ValueError("drawing or uploading your own motif is for expert level.")
+            ex_place = item.get("placement")
+            if ex_place not in PLACEMENTS:
+                raise ValueError(f"extras[{idx}].placement must be one of: {', '.join(PLACEMENTS)}")
+            if ex_place in used_placements:
+                raise ValueError(f"you already have a design on {ex_place}. Choose another place.")
+            used_placements.add(ex_place)
+            ex_colour = item.get("colour")
+            if ex_colour is not None:
+                if not isinstance(ex_colour, str) or not HEX_COLOUR.match(ex_colour):
+                    raise ValueError(f'extras[{idx}].colour must be a hex colour like "#1F3A5F"')
+                if ex_colour.lower() == colours[1].lower():
+                    raise ValueError(f"extras[{idx}].colour must be different from the main sweater colour")
+            extras.append(ExtraDesign(ex_motif, ex_scale, ex_place, ex_colour))
+
         return cls(
             group,
             size_key,
@@ -195,6 +233,7 @@ class DropRequest:
             level,
             neckline,
             placement,
+            tuple(extras),
         )
 
 
@@ -237,6 +276,16 @@ class MotifPlace:
 
 
 @dataclass(frozen=True)
+class DesignLayer:
+    placement: Placement
+    colour: str
+    motif_chart: Grid
+    places: tuple[MotifPlace, ...]
+    duplicate_stitches: int
+    main_motif: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class DropResult:
     garment: Literal["drop"]
     counts: PieceCounts
@@ -247,6 +296,7 @@ class DropResult:
     instructions: tuple[Section, ...]
     warnings: tuple[str, ...]
     main_motif: tuple[str, ...]
+    layers: tuple[DesignLayer, ...] = ()
 
 
 def _sts(cm: float, g: Gauge) -> int:
@@ -342,14 +392,17 @@ def piece_counts(req: DropRequest) -> PieceCounts:
     )
 
 
+def _motif_chart_for(motif: Motif, scale: Scale, gauge: Gauge) -> Grid:
+    grid = motifs.to_grid(motif)
+    return fit.stretch_for_gauge(fit.enlarge(grid, SCALE_FACTOR[scale]), gauge.sts, gauge.rows)
+
+
 def _motif_chart(req: DropRequest) -> Grid:
-    grid = motifs.to_grid(req.motif)
-    return fit.stretch_for_gauge(fit.enlarge(grid, SCALE_FACTOR[req.scale]), req.gauge.sts, req.gauge.rows)
+    return _motif_chart_for(req.motif, req.scale, req.gauge)
 
 
-def _place(req: DropRequest, c: PieceCounts, chart: Grid) -> tuple[MotifPlace, ...]:
+def _place_for(placement: Placement, g: Gauge, c: PieceCounts, chart: Grid) -> tuple[MotifPlace, ...]:
     h, w = len(chart), len(chart[0])
-    g = req.gauge
     neck_start = c.length_rows - c.neck.front_depth_rows
     body_top = neck_start - _rows(3, g)  # keep clear of the neckband
     lowest = c.hem_rows + _rows(2, g)
@@ -358,25 +411,25 @@ def _place(req: DropRequest, c: PieceCounts, chart: Grid) -> tuple[MotifPlace, .
         if not fits:
             raise ValueError(f"the motif is too big for {where}. Pick size S, a shorter phrase or another place.")
 
-    if req.placement == "chest":
+    if placement == "chest":
         need(w <= c.cast_on * 0.4 and h <= body_top - lowest, "the chest")
         right = round(c.cast_on * 0.25 - w / 2)
         return (MotifPlace("front", body_top - h, max(2, right)),)
-    if req.placement == "centre":
+    if placement == "centre":
         need(w <= c.cast_on - 6 and h <= body_top - lowest, "the front")
         centre_row = c.armhole_marker_row + (body_top - c.armhole_marker_row) // 4
         row = min(max(lowest, centre_row - h // 2), body_top - h)
         return (MotifPlace("front", row, (c.cast_on - w) // 2),)
-    if req.placement == "back":
+    if placement == "back":
         top = c.length_rows - c.neck.back_depth_rows - _rows(5, g)
         need(w <= c.cast_on - 6 and h <= top - lowest, "the back")
         return (MotifPlace("back", top - h, (c.cast_on - w) // 2),)
-    if req.placement == "sleeve":
+    if placement == "sleeve":
         top = c.sleeve_rows - _rows(4, g)
         width_there = c.sleeve_top - 6
         need(w <= width_there and h <= top - c.cuff_rows, "the sleeve")
         return (MotifPlace("sleeve", top - h, (c.sleeve_top - w) // 2),)
-    if req.placement == "hem":
+    if placement == "hem":
         count = (c.cast_on - 4 + MOTIF_GAP_STS) // (w + MOTIF_GAP_STS)  # 2-stitch margin at each edge
         need(h <= c.armhole_marker_row - lowest and count >= 1, "the hem")
         used = count * w + (count - 1) * MOTIF_GAP_STS
@@ -398,23 +451,68 @@ def _place(req: DropRequest, c: PieceCounts, chart: Grid) -> tuple[MotifPlace, .
     return tuple(places)
 
 
+def _place(req: DropRequest, c: PieceCounts, chart: Grid) -> tuple[MotifPlace, ...]:
+    return _place_for(req.placement, req.gauge, c, chart)
+
+
+def _check_overlaps(layers: list[DesignLayer]) -> None:
+    boxes: list[tuple[Placement, str, int, int, int, int]] = []
+    for layer in layers:
+        h, w = len(layer.motif_chart), len(layer.motif_chart[0])
+        for p in layer.places:
+            r0, r1 = p.row, p.row + h
+            c0, c1 = p.stitch, p.stitch + w
+            for prev_place, prev_piece, pr0, pr1, pc0, pc1 in boxes:
+                if prev_piece == p.piece and r0 < pr1 and pr0 < r1 and c0 < pc1 and pc0 < c1:
+                    raise ValueError(
+                        f"the {prev_place} and {layer.placement} designs overlap on the {p.piece}. "
+                        "Try a smaller scale or different places."
+                    )
+            boxes.append((layer.placement, p.piece, r0, r1, c0, c1))
+
+
 def run_drop(req: DropRequest) -> DropResult:
     from .drop_pattern import write_pattern  # the pattern text needs the counts above
 
     counts = piece_counts(req)
-    chart = _motif_chart(req)
-    places = _place(req, counts, chart)
-    per_motif = sum(map(sum, chart))
-    copies = len(places) * (2 if req.placement == "sleeve" else 1)
-    warnings = []
-    if contrast(*req.colours) < 3.0:
-        warnings.append("Your two colours are close in brightness, so the design may be hard to see.")
-    if per_motif * copies > 3000:
-        warnings.append(f"That's {per_motif * copies} duplicate stitches. Lovely, but give yourself a few evenings.")
-    if isinstance(req.motif, TextMotif) and req.placement in ("hem", "scattered"):
-        warnings.append(
-            "A phrase repeated many times can be hard to read. One phrase on the centre or back reads best."
+    specs = [(req.motif, req.scale, req.placement, req.colours[0])] + [
+        (ex.motif, ex.scale, ex.placement, ex.colour or req.colours[0]) for ex in req.extras
+    ]
+    layers: list[DesignLayer] = []
+    warnings: list[str] = []
+    seen_low_contrast: set[str] = set()
+
+    for motif_item, scale_item, placement_item, colour_item in specs:
+        chart_item = _motif_chart_for(motif_item, scale_item, req.gauge)
+        places_item = _place_for(placement_item, req.gauge, counts, chart_item)
+        per_motif = sum(map(sum, chart_item))
+        copies = len(places_item) * (2 if placement_item == "sleeve" else 1)
+        dup_sts = per_motif * copies
+        layers.append(
+            DesignLayer(
+                placement=placement_item,
+                colour=colour_item,
+                motif_chart=chart_item,
+                places=places_item,
+                duplicate_stitches=dup_sts,
+                main_motif=tuple(aimotif.as_rows(motifs.to_grid(motif_item))),
+            )
         )
+        if colour_item.lower() not in seen_low_contrast and contrast(colour_item, req.colours[1]) < 3.0:
+            seen_low_contrast.add(colour_item.lower())
+            warnings.append("Your two colours are close in brightness, so the design may be hard to see.")
+        if isinstance(motif_item, TextMotif) and placement_item in ("hem", "scattered"):
+            warnings.append(
+                "A phrase repeated many times can be hard to read. One phrase on the centre or back reads best."
+            )
+
+    _check_overlaps(layers)
+
+    primary = layers[0]
+    total_dup = sum(layer.duplicate_stitches for layer in layers)
+    if total_dup > 3000:
+        warnings.append(f"That's {total_dup} duplicate stitches. Lovely, but give yourself a few evenings.")
+
     g = req.gauge
     finished = {
         "chest": round(2 * counts.cast_on / g.sts * 10, 1),
@@ -430,10 +528,11 @@ def run_drop(req: DropRequest) -> DropResult:
         garment="drop",
         counts=counts,
         finished_cm=finished,
-        motif_chart=chart,
-        places=places,
-        duplicate_stitches=per_motif * copies,
-        instructions=write_pattern(req, counts, places, chart),
+        motif_chart=primary.motif_chart,
+        places=primary.places,
+        duplicate_stitches=total_dup,
+        instructions=write_pattern(req, counts, primary.places, primary.motif_chart, tuple(layers)),
         warnings=tuple(warnings),
-        main_motif=tuple(aimotif.as_rows(motifs.to_grid(req.motif))),
+        main_motif=primary.main_motif,
+        layers=tuple(layers),
     )

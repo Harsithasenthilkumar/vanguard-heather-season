@@ -67,6 +67,14 @@ def test_drop_shoulder_negative_prompt_is_placement_aware():
     assert "motifs on the chest" in back_front_view["negative_prompt"]
 
 
+def test_optional_seed_is_validated_and_forwarded():
+    assert "seed" not in photo.photo_request(GOOD)
+    assert photo.photo_request({**GOOD, "seed": 42})["seed"] == 42
+    for bad in (-1, "42", True, 5_000_000_000):
+        with pytest.raises(ValueError):
+            photo.photo_request({**GOOD, "seed": bad})
+
+
 @pytest.mark.parametrize("bad", [{"design_motif": "yes"}, {"design_motif": True},
                                  {"design_motif": True, "style": "drop-men", "motif": "fox"}])
 def test_design_mode_needs_a_flat_sweater_motif_and_place(bad):
@@ -89,6 +97,12 @@ def test_generate_returns_the_image():
 def test_filtered_photo_explains_itself():
     client = FakeBedrock({"images": [""], "finish_reasons": ["Filter reason: output image"], "seeds": [1]})
     with pytest.raises(ValueError, match="couldn't be made"):
+        photo.generate(client, GOOD)
+
+
+def test_empty_images_raises_clear_error():
+    client = FakeBedrock({"images": [], "finish_reasons": [None]})
+    with pytest.raises(ValueError, match="came back empty"):
         photo.generate(client, GOOD)
 
 

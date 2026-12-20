@@ -1,3 +1,9 @@
+"""AI product photo of a design, made with Stability AI's Control Structure model on Amazon Bedrock.
+
+The browser sends its knitted-look preview; the model keeps that layout (shape, yoke, bands) and makes
+it look like a photo. The photo is inspiration only: the chart is the exact pattern.
+"""
+
 from __future__ import annotations
 
 import base64
@@ -11,8 +17,8 @@ from engine.models import HEX_COLOUR
 from engine.styles import STYLES
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
-CONTROL_STRENGTH = 0.95
-DESIGN_STRENGTH = 0.8
+CONTROL_STRENGTH = 0.95  # how closely the photo follows the preview's shapes (0 to 1)
+DESIGN_STRENGTH = 0.8  # looser when the sketch is a plain sweater and the photo designs the motif
 NEGATIVE_PROMPT = (
     "person, model, mannequin, hanger, logo, watermark, cables, stripes, extra patterns, extra motifs, "
     "different colours, blurry"
@@ -22,13 +28,14 @@ _DATA_URL_PREFIX = re.compile(r"^data:image/(png|jpeg|webp);base64,")
 
 DROP_STYLES = {"drop-women": "women's", "drop-men": "men's", "drop-kids": "children's"}
 MOTIF_TEXT = re.compile(r"^[A-Za-z0-9 '\"♥!?.,\-]{1,60}$")
-PLACES = {
+PLACES = {  # where the motif sits; its size comes from the chart
     "chest": "on the left chest", "centre": "in the middle of the front", "back": "in the middle of the upper back",
     "sleeve": "near the top of each sleeve", "hem": "in a row just above the hem",
     "scattered": "scattered over the front",
 }
 VIEWS = ("front", "back")
 
+# Image models understand colour names far better than hex codes.
 _COLOUR_NAMES = {
     "black": (20, 20, 20), "charcoal grey": (60, 60, 64), "grey": (128, 128, 132), "light grey": (200, 200, 204),
     "white": (250, 250, 250), "cream": (241, 228, 205), "oatmeal beige": (222, 205, 178), "camel": (193, 154, 107),
@@ -48,6 +55,7 @@ def colour_name(hex_colour: str) -> str:
 
 def _drop_design(pattern: str, motif: str | None, placement: str | None, view: str, share: float | None,
                  design: bool = False) -> str:
+    """What the photo should show on this side of a drop-shoulder sweater, sized like the chart."""
     if placement is None:
         return f"with {motif or 'a'} motif embroidered in {pattern}"
     if placement != "sleeve" and (placement == "back") != (view == "back"):
@@ -57,17 +65,20 @@ def _drop_design(pattern: str, motif: str | None, placement: str | None, view: s
     many = placement in ("hem", "scattered")
     what = f"{size}{name}s" if many else f"one {size}{name}" if placement != "sleeve" else f"a {size}{name}"
     plain_note = ", plain solid torso and chest with no pattern" if placement == "sleeve" else ", plain solid sleeves"
-    if design:
-        return f"with {what} {PLACES[placement]}, a bold simple design knitted in solid {pattern} with crisp edges{plain_note}"
+    if design:  # the photo designs the motif, and the site traces it into the chart
+        return (f"with {what} {PLACES[placement]}, a bold simple design knitted in solid {pattern} "
+                f"with crisp edges{plain_note}")
     return f"with {what} {PLACES[placement]}, embroidered in {pattern}{plain_note}"
 
 
+# Words an image model can picture, for each neckline (round-yoke necks and drop-shoulder necklines).
 NECK_WORDS = {
     "rib": "ribbed crew neck", "crew": "ribbed crew neck", "mock": "short mock neck",
     "turtle": "tall folded turtleneck",
     "rolled": "rolled neck edge", "scoop": "low scoop neck", "v": "V-neck", "square": "square neck",
     "boat": "wide boat neck",
 }
+# Stability gives more weight to what comes first and to (words:weight), so the colours lead, weighted.
 
 
 def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None, placement: str | None = None,
@@ -96,6 +107,7 @@ def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None,
 
 
 def negative_prompt(style: str, colours: tuple[str, str], placement: str | None = None, view: str = "front") -> str:
+    """Also rule out the commonest mistakes: the two colours swapped, motifs in the wrong place."""
     pattern, main = colour_name(colours[0]), colour_name(colours[1])
     if style in DROP_STYLES:
         extra = ["raglan sleeves", "raglan seams", "collar gusset", "V-stitch at neck"]
@@ -116,6 +128,7 @@ def negative_prompt(style: str, colours: tuple[str, str], placement: str | None 
 
 
 def photo_request(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate the browser's request and build the Bedrock request body."""
     style = data.get("style")
     if style not in STYLES and style not in DROP_STYLES:
         raise ValueError(f"style must be one of: {', '.join([*STYLES, *DROP_STYLES])}")
@@ -152,19 +165,29 @@ def photo_request(data: dict[str, Any]) -> dict[str, Any]:
     design = data.get("design_motif", False)
     if not isinstance(design, bool) or (design and not (motif and placement and style in DROP_STYLES)):
         raise ValueError("design_motif needs a drop-shoulder style, a motif and a placement")
-    return {
+    seed = data.get("seed")
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= 4_294_967_294):
+        raise ValueError("seed must be an integer between 0 and 4294967294")
+    payload: dict[str, Any] = {
         "prompt": build_prompt(style, (colours[0], colours[1]), motif, placement, view, share, design, neck),
         "negative_prompt": negative_prompt(style, (colours[0], colours[1]), placement, view),
         "image": image,
         "control_strength": DESIGN_STRENGTH if design else CONTROL_STRENGTH,
         "output_format": "jpeg",
     }
+    if seed is not None:
+        payload["seed"] = seed
+    return payload
 
 
 def generate(client: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Call the model. Returns {"image": base64 jpeg}. Raises ValueError when the model refuses."""
     response = client.invoke_model(modelId=os.environ["PHOTO_MODEL_ID"], body=json.dumps(photo_request(data)))
     body = json.loads(response["body"].read())
     reason = (body.get("finish_reasons") or [None])[0]
     if reason is not None:
         raise ValueError(f"the photo couldn't be made ({reason}). Try other colours or another motif.")
-    return {"image": body["images"][0]}
+    images = body.get("images") or []
+    if not images or not isinstance(images[0], str):
+        raise ValueError("the photo came back empty. Press Make another AI photo to try again.")
+    return {"image": images[0]}

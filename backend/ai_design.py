@@ -79,13 +79,21 @@ def design(client: Any, data: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("level must be beginner, intermediate or expert")
     if style not in STYLES and style != DROP_STYLE:
         raise ValueError(f"style must be one of: {', '.join([*STYLES, DROP_STYLE])}")
-    response = client.converse(
-        modelId=os.environ["DESIGN_MODEL_ID"],
-        system=[{"text": SYSTEM}],
-        messages=[{"role": "user", "content": [{"text": build_prompt(answers, level, style)}]}],
-        inferenceConfig={"maxTokens": 800, "temperature": 0.9},
-    )
-    text = "".join(part.get("text", "") for part in response["output"]["message"]["content"])
-    drawn = _parse(text)
-    rows = aimotif.as_rows(aimotif.tidy([str(r) for r in drawn["rows"]]))
-    return {"name": drawn["name"][:40], "why": drawn["why"][:200], "rows": rows}
+    prompt = build_prompt(answers, level, style)
+    last_error: ValueError | None = None
+    for _ in range(2):
+        response = client.converse(
+            modelId=os.environ["DESIGN_MODEL_ID"],
+            system=[{"text": SYSTEM}],
+            messages=[{"role": "user", "content": [{"text": prompt}]}],
+            inferenceConfig={"maxTokens": 800, "temperature": 0.5},
+        )
+        parts = response.get("output", {}).get("message", {}).get("content", [])
+        text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+        try:
+            drawn = _parse(text)
+            rows = aimotif.as_rows(aimotif.tidy([str(r) for r in drawn["rows"]]))
+            return {"name": drawn["name"][:40], "why": drawn["why"][:200], "rows": rows}
+        except ValueError as e:
+            last_error = e
+    raise last_error or ValueError("the AI design didn't come out right. Press Generate again.")

@@ -28,13 +28,29 @@ def pad(grid: Grid, columns: int) -> Grid:
     return [[0] * left + row + [0] * right for row in grid]
 
 
-def fit_repeat(target: int, width: int, max_padding: int = MAX_PADDING) -> tuple[int, int]:
+def needs_gap(grid: Grid) -> bool:
+    """A motif touching both side edges needs a gap column so repeats don't merge (unless its base is solid)."""
+    if not grid or not grid[0]:
+        return False
+    left = any(row[0] == 1 for row in grid)
+    right = any(row[-1] == 1 for row in grid)
+    solid_base = all(v == 1 for v in grid[-1])
+    return left and right and not solid_base
+
+
+def fit_repeat(
+    target: int,
+    width: int,
+    max_padding: int = MAX_PADDING,
+    min_padding: int = 0,
+) -> tuple[int, int]:
     """Choose padding and a stitch count so the tile repeats a whole number of times.
 
     Returns (padding, stitches). Raises if every option moves the count more than MAX_CHANGE.
     """
     best: tuple[int, int, int] | None = None  # (change, padding, stitches)
-    for padding in range(max_padding + 1):
+    upper = max(max_padding, min_padding + MAX_PADDING)
+    for padding in range(min_padding, upper + 1):
         w = width + padding
         repeats = max(1, round(target / w))
         stitches = w * repeats

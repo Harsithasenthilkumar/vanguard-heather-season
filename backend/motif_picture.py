@@ -1,3 +1,10 @@
+"""An AI-drawn motif picture: Amazon Nova 2 Lite draws a bold, flat icon as an SVG on Amazon Bedrock.
+
+(Every text-to-image model on Bedrock is Legacy or in preview, so the drawing is made as SVG code by the
+same active model that designs motifs.) The website draws the SVG, traces it into a grid of stitches, and
+the engine checks that grid like any other motif before anyone sees a pattern.
+"""
+
 from __future__ import annotations
 
 import os
@@ -8,7 +15,13 @@ SUBJECT = re.compile(r"^[A-Za-z0-9 '\-,.&]{2,60}$")
 MAX_SVG_CHARS = 30_000
 INK = "#1b2a41"
 SVG_BLOCK = re.compile(r"<svg\b.*?</svg>", re.IGNORECASE | re.DOTALL)
-UNSAFE = re.compile(r"<script|<foreignObject|<image\b|\son\w+\s*=|href\s*=|url\(|<!ENTITY|<style", re.IGNORECASE)
+# Anything that could run code or fetch something is refused (the browser only shows it as an image anyway).
+UNSAFE = re.compile(
+    r"<script|<foreignObject|<image\b|\son\w+\s*=|href\s*=|url\(|<!ENTITY|<style|\bstyle\s*=",
+    re.IGNORECASE,
+)
+SHAPE_TAG = re.compile(r"<(path|circle|ellipse|polygon|polyline|rect)\b[^>]*>", re.IGNORECASE)
+WHITE_FILL = re.compile(r'\bfill\s*=\s*["\'](?:#fff(?:fff)?|white)["\']', re.IGNORECASE)
 
 SYSTEM = "You are an icon designer. You answer with SVG code only, no explanation."
 
@@ -39,22 +52,40 @@ def picture_request(data: dict[str, Any]) -> str:
     return build_prompt(subject.strip())
 
 
+def _has_foreground(svg: str) -> bool:
+    for match in SHAPE_TAG.finditer(svg):
+        tag = match.group(0)
+        if match.group(1).lower() == "rect" and WHITE_FILL.search(tag):
+            continue
+        return True
+    return False
+
+
 def clean_svg(text: str) -> str:
     found = SVG_BLOCK.search(text)
     if not found:
         raise ValueError("the AI drawing didn't come out right. Try again.")
     svg = found.group(0)
-    if len(svg) > MAX_SVG_CHARS or UNSAFE.search(svg):
+    if len(svg) > MAX_SVG_CHARS or UNSAFE.search(svg) or not _has_foreground(svg):
         raise ValueError("the AI drawing didn't come out right. Try again.")
     return svg
 
 
 def generate(client: Any, data: dict[str, Any]) -> dict[str, Any]:
-    response = client.converse(
-        modelId=os.environ["MOTIF_MODEL_ID"],
-        system=[{"text": SYSTEM}],
-        messages=[{"role": "user", "content": [{"text": picture_request(data)}]}],
-        inferenceConfig={"maxTokens": 3000, "temperature": 0.3},
-    )
-    text = "".join(part.get("text", "") for part in response["output"]["message"]["content"])
-    return {"svg": clean_svg(text)}
+    """Returns {"svg": "<svg ...>"}. Raises ValueError when the drawing can't be used."""
+    prompt = picture_request(data)
+    last_error: ValueError | None = None
+    for _ in range(2):
+        response = client.converse(
+            modelId=os.environ["MOTIF_MODEL_ID"],
+            system=[{"text": SYSTEM}],
+            messages=[{"role": "user", "content": [{"text": prompt}]}],
+            inferenceConfig={"maxTokens": 3000, "temperature": 0.3},
+        )
+        parts = response.get("output", {}).get("message", {}).get("content", [])
+        text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+        try:
+            return {"svg": clean_svg(text)}
+        except ValueError as e:
+            last_error = e
+    raise last_error or ValueError("the AI drawing didn't come out right. Try again.")
