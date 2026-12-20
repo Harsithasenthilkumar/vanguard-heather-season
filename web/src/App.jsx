@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { aiMotif, getOptions, loadDesign, makeDesign, motifPicture, saveDesign } from './api.js'
 import { DEFAULT_REQUEST, fitToLevel, motifKind } from './lib/request.js'
 import { aiStyle, pictureSize } from './lib/garment.js'
-import { imageToRows, svgDataUrl } from './lib/pictureMotif.js'
+import { pictureToMotif, svgDataUrl } from './lib/pictureMotif.js'
 import HomePage from './components/HomePage.jsx'
 import SurprisePage from './components/SurprisePage.jsx'
 import CustomisePage from './components/CustomisePage.jsx'
@@ -75,11 +75,11 @@ export default function App() {
       const { svg } = await motifPicture(idea)
       const image = svgDataUrl(svg)
       const size = pictureSize(request)
-      const rows = await imageToRows(image, size.cols, size.rows)
-      await makeDesign({ ...request, motif: { picture: rows } }) // the engine checks it can be knitted
+      const rows = await pictureToMotif(image, size.cols, size.rows, (r) => makeDesign({ ...request, motif: { picture: r } }))
       setAiInfo({ name: idea, why: 'Drawn by the AI, then traced into stitches.', picture: image })
       change({ motif: { picture: rows }, motif_label: idea })
-    } catch {
+    } catch (pictureError) {
+      console.warn('AI drawing could not be used:', pictureError?.message)
       try {
         const reply = await aiMotif({ idea }, request.level, aiStyle(request))
         setAiInfo({ name: reply.name, why: reply.why })

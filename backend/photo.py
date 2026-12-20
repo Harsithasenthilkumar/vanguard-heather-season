@@ -18,6 +18,7 @@ from engine.styles import STYLES
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 CONTROL_STRENGTH = 0.95  # how closely the photo follows the preview's shapes (0 to 1)
+DESIGN_STRENGTH = 0.8  # looser when the sketch is a plain sweater and the photo designs the motif
 NEGATIVE_PROMPT = (
     "person, model, mannequin, hanger, logo, watermark, cables, stripes, extra patterns, extra motifs, "
     "different colours, blurry"
@@ -27,11 +28,12 @@ _DATA_URL_PREFIX = re.compile(r"^data:image/(png|jpeg|webp);base64,")
 
 DROP_STYLES = {"drop-women": "women's", "drop-men": "men's", "drop-kids": "children's"}
 MOTIF_TEXT = re.compile(r"^[A-Za-z0-9 '\"♥!?.,\-]{1,60}$")
-PLACES = {
-    "chest": "a small motif on the left chest", "centre": "one big motif in the middle of the front",
-    "back": "one big motif on the back", "sleeve": "a motif near the top of each sleeve",
-    "hem": "a row of motifs just above the hem", "scattered": "motifs scattered over the front",
+PLACES = {  # where the motif sits; its size comes from the chart
+    "chest": "on the left chest", "centre": "in the middle of the front", "back": "in the middle of the upper back",
+    "sleeve": "near the top of each sleeve", "hem": "in a row just above the hem",
+    "scattered": "scattered over the front",
 }
+VIEWS = ("front", "back")
 
 # Image models understand colour names far better than hex codes.
 _COLOUR_NAMES = {
@@ -51,24 +53,58 @@ def colour_name(hex_colour: str) -> str:
     return min(_COLOUR_NAMES, key=lambda n: sum((a - c) ** 2 for a, c in zip((r, g, b), _COLOUR_NAMES[n], strict=True)))
 
 
-def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None, placement: str | None = None) -> str:
+def _drop_design(pattern: str, motif: str | None, placement: str | None, view: str, share: float | None,
+                 design: bool = False) -> str:
+    """What the photo should show on this side of a drop-shoulder sweater, sized like the chart."""
+    if placement is None:
+        return f"with {motif or 'a'} motif embroidered in {pattern}"
+    if placement != "sleeve" and (placement == "back") != (view == "back"):
+        return "plain on this side, with no motif"
+    name = f"{motif} motif" if motif else "motif"
+    size = "" if share is None else ("small " if share < 0.3 else "medium-sized " if share < 0.55 else "large ")
+    many = placement in ("hem", "scattered")
+    what = f"{size}{name}s" if many else f"one {size}{name}" if placement != "sleeve" else f"a {size}{name}"
+    if design:  # the photo designs the motif, and the site traces it into the chart
+        return f"with {what} {PLACES[placement]}, a bold simple design knitted in solid {pattern} with crisp edges"
+    return f"with {what} {PLACES[placement]}, embroidered in {pattern}"
+
+
+# Words an image model can picture, for each neckline (round-yoke necks and drop-shoulder necklines).
+NECK_WORDS = {
+    "rib": "ribbed crew neck", "crew": "ribbed crew neck", "mock": "short mock neck",
+    "turtle": "tall folded turtleneck",
+    "rolled": "rolled neck edge", "scoop": "low scoop neck", "v": "V-neck", "square": "square neck",
+    "boat": "wide boat neck",
+}
+# Stability gives more weight to what comes first and to (words:weight), so the colours lead, weighted.
+def build_prompt(style: str, colours: tuple[str, str], motif: str | None = None, placement: str | None = None,
+                 view: str = "front", share: float | None = None, design: bool = False,
+                 neck: str | None = None) -> str:
     pattern, main = colour_name(colours[0]), colour_name(colours[1])
     what = f"{motif} motifs" if motif else "motifs"
+    ending = "product photo laid flat on a light grey studio background, soft natural light, visible knit stitches"
     if style in DROP_STYLES:
-        where = PLACES.get(placement or "", "the motif")
+        side = "back view, seen from behind" if view == "back" else "front view"
+        neck_part = f", ({NECK_WORDS[neck]}:1.2)" if neck else ""
         return (
-            f"Product photo of a hand-knitted wool {DROP_STYLES[style]} drop-shoulder pullover sweater, "
-            f"solid {main} knit, with {where} embroidered in {pattern}: {what}, exactly the shape, neckline, "
-            "motif and placement of the sketch, laid flat on a light grey studio background, soft natural light, "
-            "visible knit stitches"
+            f"({main} knitted sweater body:1.4), {_drop_design(pattern, motif, placement, view, share, design)}"
+            f"{neck_part}, hand-knitted wool {DROP_STYLES[style]} drop-shoulder pullover, {side}, exactly the shape, "
+            f"neckline{'' if design else ', motif and placement'} of the sketch, {ending}"
         )
-    spec = STYLES[style]
-    who = {"women": "women's", "men": "men's", "kids": "children's"}[spec.group]
+    who = {"women": "women's", "men": "men's", "kids": "children's"}[STYLES[style].group]
     return (
-        f"Product photo of a hand-knitted wool {who} round-yoke pullover sweater, {spec.label.lower()} style, "
-        f"{main} body, Fair Isle colourwork yoke of {pattern} {what} on {main}, exactly the motifs and layout of "
-        "the sketch, laid flat on a light grey studio background, soft natural light, visible knit stitches"
+        f"({main} knitted sweater body:1.4), "
+        f"({pattern} {what} in a Fair Isle ring around the round yoke on {main}:1.3), "
+        f"{STYLES[style].label.lower()} style{f', ({NECK_WORDS[neck]}:1.2)' if neck else ''}, "
+        f"hand-knitted wool {who} round-yoke pullover, exactly the shape and motifs of "
+        f"the sketch, {ending}"
     )
+
+
+def negative_prompt(colours: tuple[str, str]) -> str:
+    """Also rule out the commonest mistake: the two colours swapped."""
+    pattern, main = colour_name(colours[0]), colour_name(colours[1])
+    return NEGATIVE_PROMPT if pattern == main else f"{NEGATIVE_PROMPT}, ({pattern} sweater body:1.3)"
 
 
 def photo_request(data: dict[str, Any]) -> dict[str, Any]:
@@ -97,11 +133,23 @@ def photo_request(data: dict[str, Any]) -> dict[str, Any]:
     placement = data.get("placement")
     if placement is not None and placement not in PLACES:
         raise ValueError(f"placement must be one of: {', '.join(PLACES)}")
+    view = data.get("view", "front")
+    if view not in VIEWS:
+        raise ValueError("view must be front or back")
+    share = data.get("motif_share")
+    if share is not None and not (isinstance(share, (int, float)) and 0 < share <= 1):
+        raise ValueError("motif_share must be the motif's width as a share of the body width, above 0 and at most 1")
+    neck = data.get("neck")
+    if neck is not None and neck not in NECK_WORDS:
+        raise ValueError(f"neck must be one of: {', '.join(NECK_WORDS)}")
+    design = data.get("design_motif", False)
+    if not isinstance(design, bool) or (design and not (motif and placement and style in DROP_STYLES)):
+        raise ValueError("design_motif needs a drop-shoulder style, a motif and a placement")
     return {
-        "prompt": build_prompt(style, (colours[0], colours[1]), motif, placement),
-        "negative_prompt": NEGATIVE_PROMPT,
+        "prompt": build_prompt(style, (colours[0], colours[1]), motif, placement, view, share, design, neck),
+        "negative_prompt": negative_prompt((colours[0], colours[1])),
         "image": image,
-        "control_strength": CONTROL_STRENGTH,
+        "control_strength": DESIGN_STRENGTH if design else CONTROL_STRENGTH,
         "output_format": "jpeg",
     }
 

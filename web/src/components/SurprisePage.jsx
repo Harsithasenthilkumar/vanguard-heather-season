@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
-import { aiMotif, getQuiz, makeDesign, buildQuiz, motifPicture } from '../api.js'
-import { aiStyle, pictureSize } from '../lib/garment.js'
-import { imageToRows, svgDataUrl } from '../lib/pictureMotif.js'
+import { aiMotif, aiPhoto, getQuiz, makeDesign, buildQuiz, motifPicture } from '../api.js'
+import { aiStyle, photoStyle, pictureSize } from '../lib/garment.js'
+import { bestView, drawDropPreview } from '../lib/dropPreview.js'
+import { previewJpeg } from '../lib/preview.js'
+import { photoToMotif } from '../lib/photoMotif.js'
+import { recolourPhoto } from '../lib/photoColours.js'
+import { pictureToMotif, svgDataUrl } from '../lib/pictureMotif.js'
 import { fillPronouns, pronounsFor, questionSet, quizBody } from '../lib/surprise.js'
 import PreviewCard from './PreviewCard.jsx'
 
 function ChartThumb({ rows, colours }) {
-  const cell = Math.max(4, Math.floor(120 / Math.max(rows.length, rows[0].length)))
+  const cell = Math.max(4, Math.floor(Math.min(200 / rows[0].length, 150 / rows.length))) // fit a 200 x 150 box
   return (
     <svg width={rows[0].length * cell} height={rows.length * cell} role="img" aria-label="The motif as a stitch chart">
       {rows.flatMap((row, y) => [...row].map((ch, x) => (
@@ -49,7 +53,32 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
   const total = 7 + questions.length
   const go = (n = step + 1) => setStep(n)
 
-  // Try the AI picture first, then the AI text motif, then the engine's own motif. Each is checked by the engine.
+  // A flat sweater: the AI photo designs the motif on a plain sketch, and we trace that motif into the chart,
+  // so the photo and the pattern match. Returns null when it can't be used.
+  async function motifFromPhoto(request, subject) {
+    if (request.garment !== 'drop') return null
+    try {
+      const plain = await makeDesign(request)
+      const view = bestView(request.placement)
+      const sketch = document.createElement('canvas')
+      drawDropPreview(sketch, { ...plain, places: [] }, request, view)
+      const size = pictureSize(request)
+      const reply = await aiPhoto(previewJpeg(sketch), photoStyle(request), request.colours, {
+        motif: subject, placement: request.placement, view, design_motif: true, neck: request.neckline,
+        motif_share: Math.min(1, size.cols / plain.counts.cast_on),
+      })
+      const photo = await recolourPhoto(`data:image/jpeg;base64,${reply.image}`, request.colours) // exact yarn colours
+      const { rows, closeUp } = await photoToMotif(photo, request.colours, size.cols, size.rows,
+        (r) => makeDesign({ ...request, motif: { picture: r } }))
+      return { rows, closeUp, photo }
+    } catch (photoError) {
+      console.warn('Motif from the AI photo could not be used:', photoError?.message)
+      return null
+    }
+  }
+
+  // Try the AI photo's motif first (flat sweaters), then an AI drawing, then the AI text motif, then the
+  // engine's own motif. Each is checked by the engine.
   async function reveal(nextSeed) {
     setWorking('Knitting your sweater…')
     setError('')
@@ -58,17 +87,28 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
       let request = out.request
       let aiName = null
       let picture = null
+      let photo = null
       if (out.picture_subject) {
+        setWorking(`The AI is designing ${out.picture_subject} for your sweater…`)
+        const fromPhoto = await motifFromPhoto(request, out.picture_subject)
+        if (fromPhoto) {
+          request = { ...request, motif: { picture: fromPhoto.rows }, motif_label: out.picture_subject }
+          picture = fromPhoto.closeUp
+          photo = fromPhoto.photo
+        }
+      }
+      if (out.picture_subject && !picture) {
         setWorking(`The AI is drawing ${out.picture_subject}…`)
         try {
           const { svg } = await motifPicture(out.picture_subject)
           const image = svgDataUrl(svg)
           const size = pictureSize(request)
-          const traced = { ...request, motif: { picture: await imageToRows(image, size.cols, size.rows) }, motif_label: out.picture_subject }
-          await makeDesign(traced)
-          request = traced
+          const base = request
+          const rows = await pictureToMotif(image, size.cols, size.rows, (r) => makeDesign({ ...base, motif: { picture: r } }))
+          request = { ...request, motif: { picture: rows }, motif_label: out.picture_subject }
           picture = image
-        } catch {
+        } catch (pictureError) {
+          console.warn('AI drawing could not be used:', pictureError?.message)
           picture = null // fall through to the next option
         }
       }
@@ -83,7 +123,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
         }
       }
       const result = await makeDesign(request)
-      setOutcome({ out, request, result, aiName, picture })
+      setOutcome({ out, request, result, aiName, picture, photo, stamp: Date.now(), missed: Boolean(out.picture_subject && !picture) })
       setSeed(nextSeed)
     } catch (e) {
       setError(e.message)
@@ -95,7 +135,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
   if (working) return <section className="quiz reveal"><div className="snow-spinner" aria-hidden="true">❄</div><h1>{working}</h1></section>
 
   if (outcome) {
-    const { out, request, result, aiName, picture } = outcome
+    const { out, request, result, aiName, picture, photo, stamp, missed } = outcome
     const p = out.personality
     const style = options.styles.find((s) => s.key === request.style)
     return (
@@ -109,7 +149,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
           <blockquote>“{p.quote}”</blockquote>
         </div>
         <div className="result-body">
-          <PreviewCard result={result} style={style} request={request} />
+          <PreviewCard key={stamp} result={result} style={style} request={request} initialPhoto={photo} />
           <div>
             <h2>The palette</h2>
             <div className="palette">
@@ -118,13 +158,19 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
             <h2>Why this design</h2>
             <ul className="because">
               {p.why.map((line, i) => [line, i]).filter(([line, i]) => !(picture && i > p.motif_line && line.includes('AI designer'))).map(([line, i]) => (
-                <li key={line}>{picture && i === p.motif_line ? `Our AI designer drew ${out.picture_subject}, and the engine turned it into stitches it checked can be knitted.` : line}</li>
+                <li key={line}>{picture && i === p.motif_line ? (photo ? `The AI photo designed ${out.picture_subject}, and we turned that exact motif into stitches the engine checked can be knitted.` : `Our AI designer drew ${out.picture_subject}, and the engine turned it into stitches it checked can be knitted.`) : line}</li>
               ))}
             </ul>
             {aiName && <p>The AI named its motif <b>{aiName}</b>.</p>}
+            {missed && (
+              <p className="warning">
+                The AI drawing of {out.picture_subject} didn't come out knittable this time, so {aiName ? 'the AI drew a simpler motif instead' : 'we used one of our motifs'}.{' '}
+                <button className="link" onClick={() => reveal(seed)}>Try the AI drawing again</button>
+              </p>
+            )}
             {picture && (
               <div className="ai-to-chart">
-                <figure><img src={picture} alt={`The AI's drawing of ${out.picture_subject}`} /><figcaption>The AI drew {out.picture_subject}</figcaption></figure>
+                <figure><img src={picture} alt={`The AI's drawing of ${out.picture_subject}`} /><figcaption>{photo ? 'The motif in the AI photo' : `The AI drew ${out.picture_subject}`}</figcaption></figure>
                 <span aria-hidden="true">→</span>
                 <figure><ChartThumb rows={result.main_motif} colours={request.colours} /><figcaption>We turned it into stitches</figcaption></figure>
               </div>

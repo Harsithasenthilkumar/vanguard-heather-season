@@ -3,13 +3,16 @@ import { drawPreview, previewJpeg } from '../lib/preview.js'
 import { bestView, drawDropPreview } from '../lib/dropPreview.js'
 import { photoDetails, photoStyle } from '../lib/garment.js'
 import { aiPhoto } from '../api.js'
+import { recolourPhoto } from '../lib/photoColours.js'
 
 const NECK_NAMES = { crew: 'crew neck', scoop: 'scoop neck', v: 'V-neck', square: 'square neck', boat: 'boat neck', mock: 'mock neck', turtle: 'turtleneck' }
 
 // request must be the request that produced result.
-export default function PreviewCard({ result, style, request }) {
+// initialPhoto: a photo already made for this design (Surprise me takes its motif from it).
+export default function PreviewCard({ result, style, request, initialPhoto = null }) {
   const canvas = useRef(null)
-  const [photo, setPhoto] = useState(null)
+  const firstDraw = useRef(true)
+  const [photo, setPhoto] = useState(initialPhoto)
   const [photoState, setPhotoState] = useState('idle') // idle | working | error
   const [photoError, setPhotoError] = useState('')
   const isDrop = result.garment === 'drop'
@@ -20,15 +23,16 @@ export default function PreviewCard({ result, style, request }) {
   useEffect(() => {
     if (isDrop) drawDropPreview(canvas.current, result, request, view)
     else drawPreview(canvas.current, result, { ...style, neck: request.neck ?? style.neck }, request.colours)
-    setPhoto(null)
+    if (firstDraw.current) firstDraw.current = false // keep the photo we were given
+    else setPhoto(null) // the design changed, so an old photo would no longer match
   }, [result, style, request, view, isDrop])
 
   async function makePhoto() {
     setPhotoState('working')
     try {
       const image = previewJpeg(canvas.current)
-      const reply = await aiPhoto(image, photoStyle(request), request.colours, photoDetails(request))
-      setPhoto(`data:image/jpeg;base64,${reply.image}`)
+      const reply = await aiPhoto(image, photoStyle(request), request.colours, photoDetails(request, result, view))
+      setPhoto(await recolourPhoto(`data:image/jpeg;base64,${reply.image}`, request.colours)) // exact yarn colours
       setPhotoState('idle')
     } catch (error) {
       setPhotoError(error.message)

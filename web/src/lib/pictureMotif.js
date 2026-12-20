@@ -2,7 +2,7 @@
 // stitch by how much of its little square is dark. The engine then checks the grid like any motif.
 
 const SAMPLE = 256 // the picture is shrunk to this many pixels across before tracing
-const INK_SHARE = 0.45 // a stitch is pattern colour when at least this much of its square is dark
+export const INK_SHARES = [0.45, 0.3, 0.6] // tried in turn: normal, bolder (thin drawings), lighter (heavy ones)
 
 // The brightness that best splits dark shape from light background (Otsu's method).
 export function otsuThreshold(lum) {
@@ -31,7 +31,7 @@ export function otsuThreshold(lum) {
 }
 
 // dark: 0/1 per pixel, size x size. Returns rows of # and . at most cols wide and maxRows tall.
-export function traceMask(dark, size, cols, maxRows) {
+export function traceMask(dark, size, cols, maxRows, inkShare = INK_SHARES[0]) {
   const rowCount = (y) => { let n = 0; for (let x = 0; x < size; x++) n += dark[y * size + x]; return n }
   const colCount = (x) => { let n = 0; for (let y = 0; y < size; y++) n += dark[y * size + x]; return n }
   const noise = size * 0.01
@@ -60,7 +60,7 @@ export function traceMask(dark, size, cols, maxRows) {
       for (let y = sy0; y < Math.max(sy1, sy0 + 1); y++) {
         for (let x = sx0; x < Math.max(sx1, sx0 + 1); x++) { ink += dark[y * size + x]; all++ }
       }
-      row.push(ink / all >= INK_SHARE ? 1 : 0)
+      row.push(ink / all >= inkShare ? 1 : 0)
     }
     grid.push(row)
   }
@@ -79,12 +79,14 @@ function cleanUp(grid) {
 }
 
 // An SVG drawing as something an <img> can show. Shown as an image, an SVG can't run any code.
+// Some browsers can't draw an SVG that doesn't say its size, so give it one.
 export function svgDataUrl(svg) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  const sized = /<svg\b[^>]*\bwidth=/i.test(svg) ? svg : svg.replace(/<svg\b/i, '<svg width="512" height="512"')
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized)}`
 }
 
-// Browser only: a picture (data URL) in, rows out.
-export async function imageToRows(src, cols, maxRows) {
+// Browser only: a picture (data URL) in, the dark/light mask out.
+async function pictureMask(src) {
   const image = new Image()
   image.src = src
   await image.decode()
@@ -102,5 +104,22 @@ export async function imageToRows(src, cols, maxRows) {
   let dark = Uint8Array.from(lum, (v) => (v <= threshold ? 1 : 0)) // Otsu puts the threshold itself in the dark group
   const darkShare = dark.reduce((a, b) => a + b, 0) / dark.length
   if (darkShare > 0.6) dark = dark.map((v) => 1 - v) // a light shape on a dark background: flip it
-  return traceMask(dark, SAMPLE, cols, maxRows)
+  return dark
+}
+
+// Trace the picture, and let `accept` (the engine) say whether the stitches can be knitted.
+// A thin drawing may need a bolder trace, a heavy one a lighter trace, so a few settings are tried.
+export async function pictureToMotif(src, cols, maxRows, accept) {
+  const dark = await pictureMask(src)
+  let lastError = null
+  for (const share of INK_SHARES) {
+    try {
+      const rows = traceMask(dark, SAMPLE, cols, maxRows, share)
+      await accept(rows)
+      return rows
+    } catch (e) {
+      lastError = e
+    }
+  }
+  throw lastError ?? new Error('The AI drawing could not be turned into stitches.')
 }
