@@ -78,12 +78,8 @@ Some things aren’t there yet. The Stability photo model is marked Legacy, so w
 
 AI tools we used
 
-•Claude (Anthropic), for writing and reviewing code, tests, debugging, reviewing teammates’ changes, and drafting this writeup.
-
-•\[Any other AI tools your team used, and what for]
-
-Everything the AI wrote went through our tests before we deployed it.
-
+• Amazon Nova 2 Lite, which designs motifs from quiz answers and draws pictures that we turn into stitches.
+• Stability AI Stable Image Control Structure, which makes the AI photo of the sweater.
 Team and links
 
 Team Vanguard: Harsitha Senthilkumar (team lead: backend, knitting engine, AWS, testing), \[Teammate 2 name] (\[role]), \[Teammate 3 name] (\[role]).
