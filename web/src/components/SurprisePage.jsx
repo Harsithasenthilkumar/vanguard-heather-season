@@ -20,6 +20,10 @@ function ChartThumb({ rows, colours }) {
   )
 }
 
+// When the AI drawing fails, use our hand-drawn library motif (always clean) rather than the AI text motif,
+// whose small grids often look blobby.
+const USE_TEXT_MOTIF = false
+
 const OBSESSION_LABELS = { sports: '⚽ Sports', pet: '🐾 Their pet', music: '🎵 Music', movies: '🎬 Movies & shows', anime: '🌸 Anime', gaming: '🎮 Gaming' }
 const FIELD_LABELS = { sport: 'Which sport?', number: 'A lucky or jersey number?', kind: 'What kind?', breed: 'Breed?', colour: 'Fur colour?', name: 'Name?', vibe: 'What vibe?' }
 const NOTE_EXAMPLES = ['make it snowy', 'something with mountains', 'keep it simple and calm', 'a little moon']
@@ -112,7 +116,7 @@ export default function SurprisePage({ options, onOpenStudio, onOpenPattern, onS
           picture = null // fall through to the next option
         }
       }
-      if (!picture && out.ai_answers) {
+      if (USE_TEXT_MOTIF && !picture && out.ai_answers) {
         setWorking('The AI is drawing the motif…')
         try {
           const ai = await aiMotif(out.ai_answers, request.level, aiStyle(request))
