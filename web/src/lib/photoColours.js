@@ -153,8 +153,14 @@ export function recolourPixels(data, w, h, colours) {
   return true
 }
 
+// Switched off: on real AI photos the repaint turned knit shading and shadows into speckles, which also
+// spoiled the motif traced from the photo. The photo is shown as the model made it. recolourPixels stays
+// (and is tested) for a later, gentler version.
+const REPAINT = false
+
 // Browser only: a photo (data URL) in, the repainted photo (JPEG data URL) out.
 export async function recolourPhoto(src, colours) {
+  if (!REPAINT) return src
   const image = new Image()
   image.src = src
   await image.decode()
