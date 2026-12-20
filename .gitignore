@@ -228,3 +228,5 @@ node_modules/
 dist/
 .env
 
+
+!web/src/lib/
