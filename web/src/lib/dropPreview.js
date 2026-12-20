@@ -1,7 +1,7 @@
 // Knitted-look preview of the drop-shoulder sweater, drawn to the engine's real proportions:
 // one stitch is one V, every motif sits exactly where the pattern puts it.
 
-import { rgb, seededRandom, stitch } from './preview.js'
+import { knitFill, rgb, seededRandom, stitch } from './preview.js'
 
 const WIDTH = 760
 const HEIGHT = 600
@@ -12,15 +12,6 @@ function poly(ctx, points) {
   ctx.moveTo(points[0][0], points[0][1])
   for (const [x, y] of points.slice(1)) ctx.lineTo(x, y)
   ctx.closePath()
-}
-
-// Stitch-accurate knit texture inside whatever is clipped.
-function knit(ctx, random, colour, box, w, h) {
-  ctx.fillStyle = rgb(colour, 0.9)
-  ctx.fillRect(box.x, box.y, box.w, box.h)
-  for (let y = box.y; y < box.y + box.h + h; y += h) {
-    for (let x = box.x; x < box.x + box.w + w; x += w) stitch(ctx, random, x, y, 0, w, h * 1.15, colour)
-  }
 }
 
 function rib(ctx, colour, box) {
@@ -140,7 +131,9 @@ export function drawDropPreview(canvas, result, request, view = 'front') {
   ctx.save()
   silhouette()
   ctx.clip('nonzero')
-  knit(ctx, random, main, { x: 0, y: g.y0, w: WIDTH, h: HEIGHT - g.y0 }, Math.max(2, g.s), Math.max(1.6, g.row))
+  const sx = Math.max(2, g.s)
+  const sy = Math.max(1.6, g.row)
+  knitFill(ctx, main, { x: 0, y: g.y0, w: WIDTH, h: HEIGHT - g.y0 }, sx, sy, sy * 1.15)
   rib(ctx, main, { x: g.x0, y: g.y0 + g.bodyH - g.c.hem_rows * g.row, w: g.bodyW, h: g.c.hem_rows * g.row })
   for (const [sleeve, side] of [[left, -1], [right, 1]]) {
     const { dir } = sleeveFrame(g, side)

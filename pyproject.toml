@@ -8,6 +8,8 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
 
+testpaths = ["tests"]
+
 [tool.mypy]
 strict = true
 mypy_path = "backend"

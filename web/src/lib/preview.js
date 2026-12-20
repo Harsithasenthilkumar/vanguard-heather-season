@@ -43,15 +43,44 @@ export function stitch(ctx, random, x, y, angle, w, h, colour) {
   ctx.restore()
 }
 
-function texture(ctx, random, colour, box, { w = 6, h = 5.2, rib = false } = {}) {
+// A small patch of knitting, drawn once per colour and stitch size, then repeated like wallpaper.
+// Drawing every stitch on every change froze the page for over a second.
+const tiles = new Map()
+const TILE_STITCHES = 8
+
+function knitTile(colour, sx, sy, stitchW, stitchH, rib) {
+  const key = [colour, sx, sy, stitchW, stitchH, rib].map((v) => (typeof v === 'number' ? v.toFixed(2) : v)).join('|')
+  if (tiles.has(key)) return tiles.get(key)
+  const tile = document.createElement('canvas')
+  tile.width = Math.max(1, Math.round(TILE_STITCHES * sx))
+  tile.height = Math.max(1, Math.round(TILE_STITCHES * sy))
+  const ctx = tile.getContext('2d')
+  const random = seededRandom(3)
   ctx.fillStyle = rgb(colour, rib ? 0.82 : 0.9)
-  ctx.fillRect(box.x, box.y, box.w, box.h)
-  for (let y = box.y - h; y < box.y + box.h + h; y += rib ? 5 : h) {
-    for (let x = box.x - w; x < box.x + box.w + w; x += rib ? 5 : w) {
-      if (rib && Math.round(x / 5) % 2) continue
-      stitch(ctx, random, x, y, 0, rib ? 5 : w, rib ? 6.5 : h, colour)
+  ctx.fillRect(0, 0, tile.width, tile.height)
+  for (let r = -1; r <= TILE_STITCHES; r++) {
+    for (let c = -1; c <= TILE_STITCHES; c++) {
+      if (rib && c % 2) continue
+      stitch(ctx, random, c * sx, r * sy, 0, stitchW, stitchH, colour)
     }
   }
+  tiles.set(key, tile)
+  return tile
+}
+
+// Fill a box with knitting: sx, sy = stitch spacing; stitchH = how tall each V is drawn.
+export function knitFill(ctx, colour, box, sx, sy, stitchH = sy, rib = false) {
+  const tile = knitTile(colour, sx, sy, sx, stitchH, rib)
+  ctx.save()
+  ctx.translate(box.x, box.y)
+  ctx.fillStyle = ctx.createPattern(tile, 'repeat')
+  ctx.fillRect(0, 0, box.w, box.h)
+  ctx.restore()
+}
+
+function texture(ctx, random, colour, box, { w = 6, h = 5.2, rib = false } = {}) {
+  if (rib) knitFill(ctx, colour, box, 5, 5, 6.5, true)
+  else knitFill(ctx, colour, box, w, h)
 }
 
 function bodyPath(ctx, style) {

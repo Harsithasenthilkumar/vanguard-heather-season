@@ -12,6 +12,7 @@ from typing import Any
 import boto3
 
 import ai_design
+import motif_picture
 import photo
 from engine import blindbox
 from engine.calculators import calculate
@@ -21,6 +22,7 @@ from engine.options import options
 _table: Any = None
 _bedrock: Any = None
 _bedrock_text: Any = None
+_bedrock_picture: Any = None
 
 
 def _designs_table() -> Any:
@@ -42,6 +44,13 @@ def _bedrock_text_client() -> Any:
     if _bedrock_text is None:
         _bedrock_text = boto3.client("bedrock-runtime", region_name=os.environ["DESIGN_MODEL_REGION"])
     return _bedrock_text
+
+
+def _bedrock_picture_client() -> Any:
+    global _bedrock_picture
+    if _bedrock_picture is None:
+        _bedrock_picture = boto3.client("bedrock-runtime", region_name=os.environ["MOTIF_MODEL_REGION"])
+    return _bedrock_picture
 
 
 def _response(status: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -92,6 +101,8 @@ def lambda_handler(event: dict[str, Any], context: object) -> dict[str, Any]:
             return _response(201, _save(_json_body(event)))
         if route == "POST /ai-motif":
             return _response(200, ai_design.design(_bedrock_text_client(), _json_body(event)))
+        if route == "POST /motif-picture":
+            return _response(200, motif_picture.generate(_bedrock_picture_client(), _json_body(event)))
         if route == "POST /photo":
             return _response(200, photo.generate(_bedrock_client(), _json_body(event)))
         if route == "POST /calc/{tool}":

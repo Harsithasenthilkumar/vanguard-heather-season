@@ -36,6 +36,7 @@ from .quiz_data import (
     TRAIT_WORDS,
     TRAITS,
     WINTER_MOTIF_FIT,
+    WINTER_SUBJECTS,
     YOKE_STYLE_FIT,
     Palette,
 )
@@ -90,7 +91,7 @@ def _hero(rng: random.Random, obsessions: dict[str, Any], fit: str) -> tuple[str
     """One hero element from the obsessions: ("line", {"text"}, why) or ("ai", {answers}, why). Never both."""
     key = rng.choice(sorted(obsessions))
     info = obsessions[key] if isinstance(obsessions[key], dict) else {}
-    want_line = rng.random() < 0.5
+    want_line = False  # the AI draws the motif; only a number or a pet's name is knitted as words
 
     if key == "sports":
         number = str(info.get("number") or "").strip()
@@ -179,6 +180,12 @@ def build(data: dict[str, Any]) -> dict[str, Any]:
         ai_answers = {"wish": note[:40], **({"also": hero[1].get("draw", hero[1].get("text", ""))} if hero else {})}
     elif hero and hero[0] == "ai":
         ai_answers = {"draw": hero[1]["draw"]}
+
+    wish = re.sub(r"[^A-Za-z0-9 '\-,.&]", "", note).strip()[:60]
+    subject = (
+        wish if len(wish) >= 2 else (hero[1]["draw"] if hero and hero[0] == "ai" else rng.choice(WINTER_SUBJECTS[top]))
+    )
+    is_words = bool(hero and hero[0] == "line" and not note)
 
     library = [m for m in motifs.library() if m != motifs.BORDER_NAME]
     winter = [m for m in _ranked(WINTER_MOTIF_FIT, points, banned) if m in library] or library
@@ -271,6 +278,7 @@ def build(data: dict[str, Any]) -> dict[str, Any]:
         return {
             "request": request,
             "ai_answers": ai_answers,
+            "picture_subject": None if is_words else subject,
             "fallback_motif": fallback_motif,
             "personality": {
                 "name": f"{TRAIT_WORDS[second][0]} {TRAIT_WORDS[top][1]}",
@@ -284,6 +292,7 @@ def build(data: dict[str, Any]) -> dict[str, Any]:
                 ],
                 "why": why,
                 "quote": QUOTES[top],
+                "motif_line": 2,  # which "why" line is about the motif, so the website can swap it
             },
             "seed": seed,
         }

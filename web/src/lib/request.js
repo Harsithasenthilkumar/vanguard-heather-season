@@ -27,6 +27,7 @@ export function motifKind(motif) {
   if (typeof motif === 'string') return 'library'
   if (motif && 'text' in motif) return 'phrase'
   if (motif && 'ai' in motif) return 'ai'
+  if (motif && 'picture' in motif) return 'picture'
   return 'custom'
 }
 

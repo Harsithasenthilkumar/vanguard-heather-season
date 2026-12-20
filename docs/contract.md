@@ -230,3 +230,32 @@ Response: `{ "request": { a full /design request, either garment }, "ai_answers"
 - If `ai_answers` is not null, the hero is an AI doodle: call `POST /ai-motif` with `{ "answers": ai_answers,
   "level": request.level, "style": request.style or "drop" }`, then replace `request.motif` with `{ "ai": rows }`.
   If the AI fails, keep `request` as it is (it already has the fallback motif).
+
+---
+
+# Added 20 Dec (afternoon): AI motif pictures and a bigger motif library
+
+## POST /motif-picture: the AI draws a motif picture
+Request: `{ "subject": "a sleeping fox", "seed": 42 }`. `subject`: 2–60 characters (letters, numbers, spaces, `' - , . &`).
+`seed`: optional whole number 0–4294967295; the same seed and subject give the same picture.
+Response: `{ "image": "<base64 PNG>" }`: a bold dark shape on white, from Stability AI Stable Image Core (us-west-2).
+The website traces it into rows of `#` and `.` and sends them to `/design` as `"motif": { "picture": [rows] }`.
+
+## New motif kind: `{ "picture": [rows] }`
+Rows traced from an AI picture: up to 24 x 24, all the same length. Allowed at every level. The engine trims blank
+edges and refuses a tracing that is too small, too faint or too solid (400 with a message).
+
+## POST /quiz: new response fields
+- `picture_subject`: what the AI should draw for this person, or `null` when the motif is words (a jersey number or
+  "BRUNO'S MOM"). Call `/motif-picture` with it, trace it, and use it as the motif; fall back to `ai_answers`, then
+  to the request's own motif.
+- `personality.motif_line`: the index of the "why" line that talks about the motif, so it can be reworded when the
+  AI picture is used.
+
+## POST /photo: optional extra fields
+`"motif"` (up to 60 characters, e.g. `"snowflake"` or `the words "ON REPEAT"`) and `"placement"` (drop shoulder).
+The prompt now names the colours (e.g. "navy blue") instead of hex codes, so photos match the design better.
+
+## Motif library
+cat, diamonds, dog, hearts, mitten, moon, mountains, note, paw, pine, reindeer, snowflake, snowman, star
+(plus the border). Beginners get: hearts, diamonds, pine, paw, star, snowman, mitten.

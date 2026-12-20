@@ -35,7 +35,12 @@ export default function DesignTab({ request, options, onChange, onLevel, aiInfo,
 
       <div className="ai-box">
         <h3>Describe it, the AI draws it</h3>
-        {kind === 'ai' && aiInfo && <p><b>{aiInfo.name}</b>: {aiInfo.why}</p>}
+        {(kind === 'ai' || kind === 'picture') && aiInfo && (
+          <div className="ai-drawn">
+            {aiInfo.picture && <img src={`data:image/png;base64,${aiInfo.picture}`} alt={`The AI's drawing of ${aiInfo.name}`} />}
+            <p><b>{aiInfo.name}</b>: {aiInfo.why}</p>
+          </div>
+        )}
         <div className="line">
           <input aria-label="Motif idea" placeholder="a sleepy fox, a little mountain…" maxLength={40} value={idea} onChange={(e) => setIdea(e.target.value)} />
           <button className="dark" onClick={() => onAiDesign(idea)} disabled={aiWorking || !idea.trim()}>{aiWorking ? 'Drawing…' : 'Draw it ↗'}</button>

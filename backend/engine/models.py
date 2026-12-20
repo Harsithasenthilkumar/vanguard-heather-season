@@ -29,7 +29,12 @@ class AIMotif:
     rows: tuple[str, ...]  # drawn by the AI from the quiz; tidied by engine.aimotif
 
 
-Motif = str | tuple[str, ...] | TextMotif | AIMotif  # library name, custom rows, a phrase, or AI-designed
+@dataclass(frozen=True)
+class PictureMotif:
+    rows: tuple[str, ...]  # traced from an AI-drawn picture; checked by engine.picture
+
+
+Motif = str | tuple[str, ...] | TextMotif | AIMotif | PictureMotif  # library, custom, phrase, AI text or AI picture
 
 
 @dataclass(frozen=True)
@@ -43,7 +48,9 @@ class LevelRules:
 
 
 LEVELS: dict[str, LevelRules] = {
-    "beginner": LevelRules(3, (1,), ("S",), ("hearts", "diamonds", "pine", "paw"), custom=False, text=False),
+    "beginner": LevelRules(
+        3, (1,), ("S",), ("hearts", "diamonds", "pine", "paw", "star", "snowman", "mitten"), custom=False, text=False
+    ),
     "intermediate": LevelRules(5, (1, 3), ("S", "M"), None, custom=False, text=True),
     "expert": LevelRules(7, (1, 3), ("S", "M", "L"), None, custom=True, text=True),
 }
@@ -139,7 +146,7 @@ def _check_level(rules: LevelRules, level: str, motif: Motif, bands: int, scale:
         raise ValueError(f"{level} level uses {allowed} band(s). Pick a higher level for more.")
     if scale not in rules.scales:
         raise ValueError(f"{level} level offers scale {' or '.join(rules.scales)}.")
-    if isinstance(motif, AIMotif):
+    if isinstance(motif, (AIMotif, PictureMotif)):
         return  # AI-designed motifs suit every level: catches keep floats within the level's limit
     if isinstance(motif, TextMotif):
         if not rules.text:
@@ -172,13 +179,19 @@ def _motif(value: Any) -> Motif:
         if not rows or len(rows) > MAX_CUSTOM_SIZE or not all(isinstance(r, str) for r in rows):
             raise ValueError("ai motif must be a list of rows made of # and .")
         return AIMotif(tuple(rows))
+    if isinstance(value, dict) and isinstance(value.get("picture"), list):
+        rows = value["picture"]
+        if not rows or len(rows) > MAX_CUSTOM_SIZE or not all(isinstance(r, str) for r in rows):
+            raise ValueError("picture motif must be a list of rows made of # and .")
+        return PictureMotif(tuple(rows))
     if isinstance(value, dict) and isinstance(value.get("custom"), list):
         rows = value["custom"]
         if not rows or not all(isinstance(r, str) for r in rows):
             raise ValueError("custom motif must be a list of rows made of # and .")
         return tuple(rows)
     raise ValueError(
-        "motif must be a library name, {\"custom\": [...]}, {\"text\": \"...\"} or {\"ai\": [...]}"
+        "motif must be a library name, {\"custom\": [...]}, {\"text\": \"...\"}, {\"ai\": [...]} "
+        "or {\"picture\": [...]}"
     )
 
 

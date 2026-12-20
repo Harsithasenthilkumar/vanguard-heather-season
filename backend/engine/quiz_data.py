@@ -285,7 +285,21 @@ WINTER_MOTIF_FIT: Fit = {
     "reindeer": {"bold": 1, "playful": 1, "sporty": 0.5},
     "hearts": {"cosy": 1, "playful": 0.5},
     "pine": {"sporty": 1, "cosy": 0.5},
-    "diamonds": {"sporty": 0.5, "polished": 0.5},
+    "diamonds": {"sporty": 0.5, "polished": 1},
+    "star": {"bold": 1, "playful": 0.5},
+    "snowman": {"playful": 1, "cosy": 0.5},
+    "mitten": {"cosy": 1},
+    "moon": {"dreamy": 1.5},
+    "mountains": {"sporty": 1, "dreamy": 0.5},
+}
+# What the AI draws when nothing personal was picked: a winter subject for their top trait.
+WINTER_SUBJECTS: dict[str, tuple[str, ...]] = {
+    "polished": ("an ornate snowflake", "a classic eight-point star", "a holly sprig with berries"),
+    "cosy": ("a steaming mug of cocoa", "a knitted mitten", "a little house with a chimney"),
+    "sporty": ("a pine tree", "a pair of skis", "a mountain peak"),
+    "playful": ("a smiling snowman", "a penguin in a scarf", "a gingerbread man"),
+    "dreamy": ("a crescent moon with stars", "an owl", "a snowy fox"),
+    "bold": ("a leaping reindeer", "a howling wolf", "a polar bear"),
 }
 EASE_BONUS = {"cosy": 4, "dreamy": 4, "bold": 2}
 NOT_FOR_MEN = {"hearts", "women-ruffle", "women-balloon", "boat", "square", "scoop"}

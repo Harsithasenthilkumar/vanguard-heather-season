@@ -117,6 +117,34 @@ Resources:
             Path: /photo
             Method: post
 
+  MotifPictureFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: handler.lambda_handler
+      Timeout: 29
+      Environment:
+        Variables:
+          MOTIF_MODEL_ID: stability.stable-image-core-v1:1
+          MOTIF_MODEL_REGION: us-west-2
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1
+            - Effect: Allow
+              Action:
+                - aws-marketplace:ViewSubscriptions
+                - aws-marketplace:Subscribe
+              Resource: "*"
+      Events:
+        MotifPicture:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /motif-picture
+            Method: post
+
   AIMotifFunction:
     Type: AWS::Serverless::Function
     Properties:

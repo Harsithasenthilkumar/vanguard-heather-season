@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { aiMotif, getOptions, loadDesign, makeDesign, saveDesign } from './api.js'
+import { aiMotif, getOptions, loadDesign, makeDesign, motifPicture, saveDesign } from './api.js'
 import { DEFAULT_REQUEST, fitToLevel, motifKind } from './lib/request.js'
-import { aiStyle } from './lib/garment.js'
+import { aiStyle, pictureSize } from './lib/garment.js'
+import { imageToRows } from './lib/pictureMotif.js'
 import HomePage from './components/HomePage.jsx'
 import SurprisePage from './components/SurprisePage.jsx'
 import CustomisePage from './components/CustomisePage.jsx'
@@ -66,15 +67,25 @@ export default function App() {
     if (result) setDesigned({ request: next, result })
   }
 
+  // The image model draws a picture, we trace it into stitches; the text model is the backup.
   async function drawWithAI(idea) {
     setAiWorking(true)
+    setError('')
     try {
-      const reply = await aiMotif({ idea }, request.level, aiStyle(request))
-      setAiInfo({ name: reply.name, why: reply.why })
-      change({ motif: { ai: reply.rows } })
-      setName(reply.name)
-    } catch (e) {
-      setError(e.message)
+      const { image } = await motifPicture(idea, Math.floor(Math.random() * 100000))
+      const size = pictureSize(request)
+      const rows = await imageToRows(image, size.cols, size.rows)
+      await makeDesign({ ...request, motif: { picture: rows } }) // the engine checks it can be knitted
+      setAiInfo({ name: idea, why: 'Drawn by the AI, then traced into stitches.', picture: image })
+      change({ motif: { picture: rows }, motif_label: idea })
+    } catch {
+      try {
+        const reply = await aiMotif({ idea }, request.level, aiStyle(request))
+        setAiInfo({ name: reply.name, why: reply.why })
+        change({ motif: { ai: reply.rows }, motif_label: idea })
+      } catch (e) {
+        setError(e.message)
+      }
     } finally {
       setAiWorking(false)
     }

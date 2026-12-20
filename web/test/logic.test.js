@@ -98,3 +98,23 @@ test('the quiz sends only what was picked and filled in', () => {
     picked: [], details: {}, note: '  ', size: 'L', build: 'broad' }, 7)
   assert.deepEqual([body.set, body.build, body.note, body.seed], ['men', 'broad', '', 7])
 })
+
+test('the AI photo is told the motif and where it goes', async () => {
+  const { photoDetails } = await import('../src/lib/garment.js')
+  assert.deepEqual(photoDetails({ garment: 'drop', motif: { text: 'on repeat' }, placement: 'back' }), { motif: 'the words "ON REPEAT"', placement: 'back' })
+  assert.deepEqual(photoDetails({ garment: 'yoke', motif: 'snowflake' }), { motif: 'snowflake' })
+  assert.deepEqual(photoDetails({ garment: 'yoke', motif: { ai: ['#'] } }), {})
+})
+
+test('a dark shape on white is traced into a cropped stitch grid', async () => {
+  const { otsuThreshold, traceMask } = await import('../src/lib/pictureMotif.js')
+  const size = 64
+  const lum = new Float32Array(size * size).fill(250)
+  for (let y = 16; y < 48; y++) for (let x = 20; x < 44; x++) lum[y * size + x] = 30 // a dark block
+  const t = otsuThreshold(lum)
+  assert.ok(t >= 30 && t < 250)
+  const rows = traceMask(Uint8Array.from(lum, (v) => (v <= t ? 1 : 0)), size, 12, 20)
+  assert.equal(rows[0].length, 12)
+  assert.equal(rows.length, 16) // 32 tall, 24 wide: cropped and kept in proportion
+  assert.ok(rows.every((r) => r === '#'.repeat(12)))
+})
