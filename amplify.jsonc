@@ -1,0 +1,10 @@
+{
+  // AWS Amplify (Gen 3) build settings. The website lives in web/.
+  "name": "vanguard-heather-season",
+  "deploy": {
+    "install": "npm ci --prefix web",
+    "build": "npm run build --prefix web",
+    "output_directory": "web/dist"
+  },
+  "spa_fallback": "/index.html"
+}
