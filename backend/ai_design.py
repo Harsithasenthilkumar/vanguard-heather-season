@@ -37,6 +37,7 @@ def _clean_answers(value: Any) -> dict[str, str]:
 
 
 DROP_STYLE = "drop"  # the flat, drop-shoulder garment has no yoke style
+TRY_TEMPERATURES = (0.6, 0.85, 1.0)  # up to three tries, each a little more varied
 
 
 def _garment_words(style: str) -> str:
@@ -50,7 +51,8 @@ def build_prompt(answers: dict[str, str], level: str, style: str) -> str:
         f"Quiz answers from someone choosing a {_garment_words(style)} sweater:\n{quiz}\n\n"
         "Design ONE new motif inspired by these answers.\n"
         f"Rules: exactly {aimotif.SIZE} rows of exactly {aimotif.SIZE} characters, using only # (pattern colour) "
-        "and . (background). Make it symmetric left to right, with bold connected shapes and no lone single #. "
+        "and . (background). About a third to a half of all the characters should be #: not a thin outline, "
+        "not a solid block. Make it symmetric left to right, with bold connected shapes and no lone single #. "
         f"Try to avoid more than {limit} of the same character in a row. No letters or words. "
         "No logos, brand marks, real people or well-known characters: make it original.\n"
         'Answer as JSON: {"name": "2 to 4 word name", "why": "one sentence linking the motif to their answers", '
@@ -81,12 +83,14 @@ def design(client: Any, data: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"style must be one of: {', '.join([*STYLES, DROP_STYLE])}")
     prompt = build_prompt(answers, level, style)
     last_error: ValueError | None = None
-    for _ in range(2):
+    # Each try is a little more adventurous, and hears why the last one was refused, so it doesn't repeat it.
+    for temperature in TRY_TEMPERATURES:
+        note = f"\n\nYour last design was refused: {last_error} Fix that this time." if last_error else ""
         response = client.converse(
             modelId=os.environ["DESIGN_MODEL_ID"],
             system=[{"text": SYSTEM}],
-            messages=[{"role": "user", "content": [{"text": prompt}]}],
-            inferenceConfig={"maxTokens": 800, "temperature": 0.5},
+            messages=[{"role": "user", "content": [{"text": prompt + note}]}],
+            inferenceConfig={"maxTokens": 800, "temperature": temperature},
         )
         parts = response.get("output", {}).get("message", {}).get("content", [])
         text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))

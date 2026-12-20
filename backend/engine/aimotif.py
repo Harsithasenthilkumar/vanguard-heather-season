@@ -24,16 +24,26 @@ def tidy(rows: Sequence[str]) -> Grid:
         clean.pop()
     if len(clean) < MIN_ROWS:
         raise ValueError("the AI design came out too small. Press Generate again.")
-    middle = SIZE // 2
-    grid = []
-    for row in clean:
-        left = (row + "." * SIZE)[: middle + 1]  # left half plus the middle stitch
-        full = left + left[:middle][::-1]
-        grid.append([1 if ch == "#" else 0 for ch in full])
-    fill = sum(map(sum, grid)) / (len(grid) * SIZE)
-    if not FILL_RANGE[0] <= fill <= FILL_RANGE[1]:
+    # Mirror whichever half gives the better balance: the AI sometimes draws more on one side.
+    grid = min((_mirrored(clean, side) for side in ("left", "right")), key=lambda g: abs(_fill(g) - 0.4))
+    if not FILL_RANGE[0] <= _fill(grid) <= FILL_RANGE[1]:
         raise ValueError("the AI design came out too empty or too solid. Press Generate again.")
     return grid
+
+
+def _mirrored(rows: Sequence[str], side: str) -> Grid:
+    middle = SIZE // 2
+    grid = []
+    for row in rows:
+        padded = (row + "." * SIZE)[:SIZE]
+        half = padded[: middle + 1] if side == "left" else padded[middle:][::-1]  # half plus the middle stitch
+        full = half + half[:middle][::-1]
+        grid.append([1 if ch == "#" else 0 for ch in full])
+    return grid
+
+
+def _fill(grid: Grid) -> float:
+    return sum(map(sum, grid)) / (len(grid) * SIZE)
 
 
 def as_rows(grid: Grid) -> list[str]:
