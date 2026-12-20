@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 
-from .models import MAX_CUSTOM_SIZE, Grid
+from . import aimotif, lettering
+from .models import MAX_CUSTOM_SIZE, AIMotif, Grid, Motif, TextMotif
 
 MOTIF_DIR = Path(__file__).parent / "motifs"
 BORDER_NAME = "border"
@@ -49,3 +50,14 @@ def load(name: str) -> Grid:
 
 def border() -> Grid:
     return library()[BORDER_NAME]
+
+
+def to_grid(motif: Motif) -> Grid:
+    """Any kind of motif (library name, phrase, AI design or custom drawing) as a grid."""
+    if isinstance(motif, TextMotif):
+        return lettering.text_grid(motif.text)
+    if isinstance(motif, AIMotif):
+        return aimotif.tidy(motif.rows)
+    if isinstance(motif, tuple):
+        return parse_custom(motif)
+    return load(motif)

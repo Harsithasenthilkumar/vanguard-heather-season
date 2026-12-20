@@ -7,16 +7,20 @@ import json
 import os
 import secrets
 import time
-from dataclasses import asdict
 from typing import Any
 
 import boto3
 
-from engine.api import run
+import ai_design
+import photo
+from engine import blindbox
 from engine.calculators import calculate
-from engine.models import DesignRequest
+from engine.design import design
+from engine.options import options
 
 _table: Any = None
+_bedrock: Any = None
+_bedrock_text: Any = None
 
 
 def _designs_table() -> Any:
@@ -24,6 +28,20 @@ def _designs_table() -> Any:
     if _table is None:
         _table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
     return _table
+
+
+def _bedrock_client() -> Any:
+    global _bedrock
+    if _bedrock is None:
+        _bedrock = boto3.client("bedrock-runtime", region_name=os.environ["PHOTO_MODEL_REGION"])
+    return _bedrock
+
+
+def _bedrock_text_client() -> Any:
+    global _bedrock_text
+    if _bedrock_text is None:
+        _bedrock_text = boto3.client("bedrock-runtime", region_name=os.environ["DESIGN_MODEL_REGION"])
+    return _bedrock_text
 
 
 def _response(status: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -43,12 +61,8 @@ def _json_body(event: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def _design(data: dict[str, Any]) -> dict[str, Any]:
-    return asdict(run(DesignRequest.from_dict(data)))
-
-
 def _save(data: dict[str, Any]) -> dict[str, Any]:
-    DesignRequest.from_dict(data)  # only valid designs are saved
+    design(data)  # only designs the engine can make are saved
     design_id = secrets.token_urlsafe(6)
     item = {"id": design_id, "request": json.dumps(data), "created_at": int(time.time())}
     _designs_table().put_item(Item=item)
@@ -60,16 +74,26 @@ def _load(design_id: str) -> dict[str, Any] | None:
     if item is None:
         return None
     request = json.loads(item["request"])
-    return {"request": request, "design": _design(request)}
+    return {"request": request, "design": design(request)}
 
 
 def lambda_handler(event: dict[str, Any], context: object) -> dict[str, Any]:
     route = event.get("routeKey")
     try:
+        if route == "GET /options":
+            return _response(200, options())
         if route == "POST /design":
-            return _response(200, _design(_json_body(event)))
+            return _response(200, design(_json_body(event)))
+        if route == "GET /quiz":
+            return _response(200, blindbox.questions())
+        if route == "POST /quiz":
+            return _response(200, blindbox.build(_json_body(event)))
         if route == "POST /designs":
             return _response(201, _save(_json_body(event)))
+        if route == "POST /ai-motif":
+            return _response(200, ai_design.design(_bedrock_text_client(), _json_body(event)))
+        if route == "POST /photo":
+            return _response(200, photo.generate(_bedrock_client(), _json_body(event)))
         if route == "POST /calc/{tool}":
             return _response(200, calculate(event["pathParameters"]["tool"], _json_body(event)))
         if route == "GET /designs/{id}":

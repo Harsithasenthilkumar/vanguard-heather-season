@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from . import fit, floats, lettering, motifs, sizing, yoke
+from . import aimotif, fit, floats, motifs, pattern, sizing, yoke
 from .models import SCALE_FACTOR, Band, DesignRequest, DesignResult, Grid, TextMotif
 
 MIN_CONTRAST_WARNING = 3.0
@@ -17,8 +17,7 @@ def _band(kind: Literal["border", "main"], grid: Grid, target: int, req: DesignR
     is_text = kind == "main" and isinstance(req.motif, TextMotif)
     max_padding = len(tile[0]) // 2 if is_text else fit.MAX_PADDING
     padding, stitches = fit.fit_repeat(target, len(tile[0]), max_padding)
-    tile = fit.pad(tile, padding)
-    chart, added = floats.break_floats(tile, req.float_limit)
+    chart = fit.pad(tile, padding)
     width = len(chart[0])
     return Band(
         kind=kind,
@@ -26,11 +25,11 @@ def _band(kind: Literal["border", "main"], grid: Grid, target: int, req: DesignR
         tile_width=width,
         repeats=stitches // width,
         chart=chart,
-        added_stitches=tuple(added),
+        catch_stitches=tuple(floats.float_catches(chart, req.float_limit)),
     )
 
 
-def _contrast(a: str, b: str) -> float:
+def contrast(a: str, b: str) -> float:
     def luminance(hex_colour: str) -> float:
         channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
         lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
@@ -42,12 +41,7 @@ def _contrast(a: str, b: str) -> float:
 
 def run(req: DesignRequest) -> DesignResult:
     counts = sizing.stitch_counts(req)
-    if isinstance(req.motif, TextMotif):
-        main_grid = lettering.text_grid(req.motif.text)
-    elif isinstance(req.motif, tuple):
-        main_grid = motifs.parse_custom(req.motif)
-    else:
-        main_grid = motifs.load(req.motif)
+    main_grid = motifs.to_grid(req.motif)
 
     targets = yoke.stage_targets(counts.neck, counts.yoke_end)
     layout: list[tuple[Literal["border", "main"], int]] = (
@@ -64,12 +58,21 @@ def run(req: DesignRequest) -> DesignResult:
     increases = tuple(yoke.increase_round(a, b) for a, b in zip(stages, stages[1:], strict=False))
 
     warnings = []
-    if _contrast(*req.colours) < MIN_CONTRAST_WARNING:
+    if contrast(*req.colours) < MIN_CONTRAST_WARNING:
         warnings.append("Your two colours are close in brightness, so the pattern may be hard to see.")
-    added_total = sum(len(b.added_stitches) for b in bands)
-    if added_total:
+    catch_total = sum(len(b.catch_stitches) for b in bands)
+    if catch_total:
         warnings.append(
-            f"We added {added_total} contrast stitches to keep floats at {req.float_limit} or less."
+            f"Catch the carried yarn at the {catch_total} marked chart stitches, "
+            f"so no float is longer than {req.float_limit} stitches."
         )
 
-    return DesignResult(counts=counts, bands=tuple(bands), increases=increases, warnings=tuple(warnings))
+    staged = [(stage, band) for (_, stage), band in zip(layout, bands, strict=True)]
+    return DesignResult(
+        counts=counts,
+        bands=tuple(bands),
+        increases=increases,
+        instructions=pattern.write_pattern(req, counts, staged, increases),
+        warnings=tuple(warnings),
+        main_motif=tuple(aimotif.as_rows(main_grid)),
+    )
