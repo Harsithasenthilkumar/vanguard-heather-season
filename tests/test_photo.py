@@ -50,6 +50,23 @@ def test_the_photo_can_design_the_motif_for_the_chart():
     assert "motif and placement" not in body["prompt"] and body["control_strength"] == photo.DESIGN_STRENGTH
 
 
+def test_drop_shoulder_negative_prompt_is_placement_aware():
+    sleeve = photo.photo_request({**GOOD, "style": "drop-women", "motif": "cherry", "placement": "sleeve"})
+    assert "plain solid torso and chest with no pattern" in sleeve["prompt"]
+    assert "motifs on the chest" in sleeve["negative_prompt"]
+    assert "raglan sleeves" in sleeve["negative_prompt"]
+    assert "motifs on the body or sleeves" not in sleeve["negative_prompt"]
+
+    chest = photo.photo_request({**GOOD, "style": "drop-men", "motif": "pine", "placement": "chest", "view": "front"})
+    assert "plain solid sleeves" in chest["prompt"]
+    assert "motifs on the sleeves" in chest["negative_prompt"]
+    assert "motifs on the back" not in chest["negative_prompt"]
+
+    back_front_view = photo.photo_request({**GOOD, "style": "drop-women", "motif": "star", "placement": "back",
+                                           "view": "front"})
+    assert "motifs on the chest" in back_front_view["negative_prompt"]
+
+
 @pytest.mark.parametrize("bad", [{"design_motif": "yes"}, {"design_motif": True},
                                  {"design_motif": True, "style": "drop-men", "motif": "fox"}])
 def test_design_mode_needs_a_flat_sweater_motif_and_place(bad):
@@ -86,7 +103,7 @@ def test_prompt_names_colours_motif_and_placement():
     assert "navy blue" in body["prompt"] and "cream" in body["prompt"] and "#" not in body["prompt"]
     assert "one snowflake motif in the middle of the upper back" in body["prompt"]
     front = photo.photo_request({**GOOD, "style": "drop-women", "motif": "snowflake", "placement": "back"})["prompt"]
-    assert "front view" in front and "plain on this side" in front  # the motif is on the back
+    assert "front view" in front and "plain on this side" in front
 
 
 def test_the_photo_shows_the_side_and_size_of_the_motif():
