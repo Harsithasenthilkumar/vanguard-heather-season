@@ -1,0 +1,16 @@
+{
+  "chest_cm": 96,
+  "ease_cm": 8,
+  "gauge": {
+    "sts": 22,
+    "rows": 30
+  },
+  "colours": [
+    "#1F3A5F",
+    "#F2EFE6"
+  ],
+  "motif": "snowflake",
+  "bands": 3,
+  "scale": "S",
+  "level": "intermediate"
+}
