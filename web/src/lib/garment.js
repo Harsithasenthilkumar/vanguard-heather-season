@@ -89,13 +89,22 @@ export function chartsOf(result) {
 }
 
 // Words for the AI photo prompt: what the motif is and where it goes, so the photo matches the design.
-export function photoDetails(request) {
+// What the AI photo should show: the motif's name, where it sits, which side we're looking at and how wide
+// the motif really is next to the body, so the photo doesn't invent a bigger design.
+export function photoDetails(request, result, view = 'front') {
   const details = {}
   const motif = request.motif
   if (typeof motif === 'string') details.motif = motif
   else if (motif && 'text' in motif) details.motif = `the words "${motif.text.toUpperCase()}"`
   else if (request.motif_label) details.motif = request.motif_label
-  if (request.garment === 'drop') details.placement = request.placement
+  const neck = request.garment === 'drop' ? request.neckline : request.neck
+  if (neck) details.neck = neck
+  if (request.garment === 'drop') {
+    details.placement = request.placement
+    details.view = view
+    const width = result?.motif_chart?.[0]?.length
+    if (width && result.counts?.cast_on) details.motif_share = Math.min(1, width / result.counts.cast_on)
+  }
   return details
 }
 

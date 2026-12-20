@@ -23,8 +23,12 @@ SYSTEM = "You are an icon designer. You answer with SVG code only, no explanatio
 
 def build_prompt(subject: str) -> str:
     return (
-        f"Draw a simple flat icon of {subject} as an SVG.\n"
-        'Rules: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">; first a white background '
+        f"Draw a simple flat icon that represents {subject} as an SVG. If it is an idea, a feeling or a genre "
+        "rather than a thing, draw one clear object that stands for it (for example a magnifying glass for "
+        "mystery, a mug for cosy evenings). Draw the whole object as people usually picture it, seen straight on, "
+        "and symmetrical when the object is. It must not look like a letter, a number or a logo.\n"
+        'Rules: <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">; '
+        'first a white background '
         '<rect width="100" height="100" fill="#ffffff"/>; then the drawing using ONLY solid filled shapes in '
         f'fill="{INK}" (path, circle, ellipse, rect, polygon). Make one bold, chunky silhouette that fills most of '
         "the square and is still recognisable when shrunk to 15 x 15 pixels. Use white shapes on top only for a few "

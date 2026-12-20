@@ -101,7 +101,12 @@ test('the quiz sends only what was picked and filled in', () => {
 
 test('the AI photo is told the motif and where it goes', async () => {
   const { photoDetails } = await import('../src/lib/garment.js')
-  assert.deepEqual(photoDetails({ garment: 'drop', motif: { text: 'on repeat' }, placement: 'back' }), { motif: 'the words "ON REPEAT"', placement: 'back' })
+  assert.deepEqual(photoDetails({ garment: 'drop', motif: { text: 'on repeat' }, placement: 'back' }), { motif: 'the words "ON REPEAT"', placement: 'back', view: 'front' })
+  assert.deepEqual(photoDetails({ garment: 'yoke', motif: 'cat', neck: 'turtle' }), { motif: 'cat', neck: 'turtle' })
+  assert.equal(photoDetails({ garment: 'drop', neckline: 'v', placement: 'chest' }).neck, 'v')
+  const result = { motif_chart: [Array(21).fill(1)], counts: { cast_on: 105 } }
+  assert.deepEqual(photoDetails({ garment: 'drop', motif_label: 'rhinestone', placement: 'back' }, result, 'back'),
+    { motif: 'rhinestone', placement: 'back', view: 'back', motif_share: 0.2 })
   assert.deepEqual(photoDetails({ garment: 'yoke', motif: 'snowflake' }), { motif: 'snowflake' })
   assert.deepEqual(photoDetails({ garment: 'yoke', motif: { ai: ['#'] } }), {})
 })
@@ -117,4 +122,51 @@ test('a dark shape on white is traced into a cropped stitch grid', async () => {
   assert.equal(rows[0].length, 12)
   assert.equal(rows.length, 16) // 32 tall, 24 wide: cropped and kept in proportion
   assert.ok(rows.every((r) => r === '#'.repeat(12)))
+})
+
+test('an SVG without a size is given one, so every browser can draw it', async () => {
+  const { svgDataUrl } = await import('../src/lib/pictureMotif.js')
+  const plain = decodeURIComponent(svgDataUrl('<svg viewBox="0 0 100 100"></svg>'))
+  assert.ok(plain.includes('<svg width="512" height="512" viewBox'))
+  const sized = decodeURIComponent(svgDataUrl('<svg width="100" height="100" viewBox="0 0 100 100"></svg>'))
+  assert.ok(sized.includes('<svg width="100" height="100"'))
+})
+
+test('the motif is found in an AI photo: biggest pattern shape, not the edge or a small tag far away', async () => {
+  const { motifMask } = await import('../src/lib/photoMotif.js')
+  const w = 120
+  const h = 100
+  const data = new Uint8ClampedArray(w * h * 4)
+  const paint = (x0, y0, x1, y1, [r, g, b]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.set([r, g, b, 255], (y * w + x) * 4)
+  }
+  paint(0, 0, w, h, [150, 150, 158]) // grey studio background, a little darker than the yarn
+  paint(0, 0, 6, 30, [140, 40, 70]) // something red touching the edge of the photo
+  paint(20, 10, 100, 95, [225, 212, 190]) // the sweater, lit a little darker than its yarn colour
+  paint(56, 14, 62, 18, [140, 40, 70]) // a small neck tag
+  paint(40, 50, 80, 66, [135, 38, 66]) // the motif
+  const { box, mask, size } = motifMask(data, w, h, '#8f2c48', '#efe1cb')
+  assert.deepEqual(box, { x0: 40, x1: 79, y0: 50, y1: 65 })
+  assert.equal(mask.reduce((a, b) => a + b, 0), 40 * 16)
+  assert.equal(size, 44)
+})
+
+test('a photo with the two yarn colours swapped is repainted: the bigger part becomes the body colour', async () => {
+  const { recolourPixels } = await import('../src/lib/photoColours.js')
+  const w = 200
+  const h = 160
+  const data = new Uint8ClampedArray(w * h * 4)
+  const paint = (x0, y0, x1, y1, [r, g, b]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.set([r, g, b, 255], (y * w + x) * 4)
+  }
+  paint(0, 0, w, h, [140, 125, 110]) // studio background
+  paint(40, 20, 160, 140, [70, 110, 70]) // the body came out green...
+  paint(80, 40, 120, 60, [220, 150, 170]) // ...and the motif pink
+  assert.equal(recolourPixels(data, w, h, ['#3c7841', '#e696af']), true)
+  const at = (x, y) => [...data.slice((y * w + x) * 4, (y * w + x) * 4 + 3)]
+  const body = at(100, 110)
+  const motif = at(100, 50)
+  assert.ok(body[0] > body[1], `body should be pink now, got ${body}`)
+  assert.ok(motif[1] > motif[0], `motif should be green now, got ${motif}`)
+  assert.deepEqual(at(5, 5), [140, 125, 110]) // background untouched
 })
