@@ -1,5 +1,9 @@
 # Heather Season
+**Live site:** [https://vanguard-heather-season.amplify.app/]  
+**Demo video:** [https://youtu.be/xcayVc9EGIo]  
+**Writeup:** [WRITEUP.md](WRITEUP.md)
 
+Knittable winter sweaters, designed with AI and checked by a real knitting engine. Built for the WeMakeDevs × AWS hackathon by Team Vanguard.
 Knittable winter sweater patterns, made for you. Pick a sweater style, choose a motif, a phrase or an AI-designed motif from a short quiz, and get a real round-yoke pattern with charts, stitch counts and step-by-step instructions you can knit tonight.
 
 Built by team **Vanguard** for the WeMakeDevs AWS winter hackathon.
@@ -87,7 +91,7 @@ sam build
 sam deploy --guided     # stack name heather-season, region ap-south-1
 ```
 
-Bedrock models run in us-east-1; enable access to Amazon Nova 2 Lite and Stability Stable Image Control Structure there first. Then in Amplify, connect this repo, set the app root to `web`, and add the environment variable `VITE_API_URL` with the `ApiUrl` output from `sam deploy`.
+Bedrock models run in us-east-1 (Amazon Nova 2 Lite and Stability Stable Image Control Structure; models are enabled automatically on first use). Amplify builds the site from `amplify.jsonc` in the repo root: connect this repo in Amplify and add the environment variable `VITE_API_URL` (not secret) with the `ApiUrl` output from `sam deploy`.
 
 ## Honest limits
 
