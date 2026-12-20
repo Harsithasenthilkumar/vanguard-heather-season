@@ -102,5 +102,5 @@ Bedrock models run in us-east-1 (Amazon Nova 2 Lite and Stability Stable Image C
 ## Team Vanguard
 
 - Harsitha Senthilkumar: lead, backend and engine
-- Teammate 1: design, content and demo video
-- Teammate 2: website
+- Shanjana priya: design, content and demo video
+- Varshni Kannan: website
